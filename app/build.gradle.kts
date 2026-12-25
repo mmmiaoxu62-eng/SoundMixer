@@ -24,8 +24,8 @@ android {
         applicationId = "com.soundmixer.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 10
-        versionName = "2.0.0"
+        versionCode = 11
+        versionName = "2.0.1"
 
         buildConfigField("String", "GITHUB_OWNER", "\"mmmiaoxu62-eng\"")
         buildConfigField("String", "GITHUB_REPO", "\"SoundMixer\"")

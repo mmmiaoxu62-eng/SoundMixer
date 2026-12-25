@@ -40,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -96,7 +95,7 @@ fun resolveOverlayAccentPair(
 /**
  * Shared zero-latency vertical volume fader rendered in 13 distinct visual styles,
  * featuring press-to-widen (+6%), rubber-band overdrag stretch at 0%/100%,
- * diagonal-hatch muted visual treatment, and crisp detent haptics at 0/25/50/75/100%.
+ * clean dimmed muted state, and crisp detent haptics at 0/25/50/75/100%.
  */
 @Composable
 fun StyledVerticalFader(
@@ -242,7 +241,6 @@ fun StyledVerticalFader(
                         ),
                     )
                     .border(0.9.dp, Color(0x3DFFFFFF), outerShape)
-                    .drawMutedHatch(isMuted)
                     .then(gestureModifier),
             ) {
                 // Precision console dB tick marks on both left & right sides + recessed center slot
@@ -378,7 +376,6 @@ fun StyledVerticalFader(
                     .clip(shape)
                     .background(trackBg)
                     .border(0.9.dp, rimBorder, shape)
-                    .drawMutedHatch(isMuted)
                     .then(gestureModifier),
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -458,7 +455,6 @@ fun StyledVerticalFader(
                     .clip(shape)
                     .background(trackBg)
                     .border(1.dp, rimBorder, shape)
-                    .drawMutedHatch(isMuted)
                     .then(gestureModifier),
             ) {
                 if (clamped > 0.005f) {
@@ -563,7 +559,6 @@ fun StyledVerticalFader(
                     .clip(shape)
                     .background(trackBg)
                     .border(0.9.dp, rimBorder, shape)
-                    .drawMutedHatch(isMuted)
                     .padding(vertical = (9f * scaleFactor).dp)
                     .then(gestureModifier),
             ) {
@@ -619,8 +614,7 @@ fun StyledVerticalFader(
                         .shadow(4.dp, CircleShape)
                         .clip(CircleShape)
                         .background(railBg)
-                        .border(0.75.dp, railBorder, CircleShape)
-                        .drawMutedHatch(isMuted),
+                        .border(0.75.dp, railBorder, CircleShape),
                 ) {
                     if (clamped > 0.005f) {
                         Box(
@@ -668,7 +662,6 @@ fun StyledVerticalFader(
                     .clip(shape)
                     .background(trackBg)
                     .border(0.75.dp, rimBorder, shape)
-                    .drawMutedHatch(isMuted)
                     .then(gestureModifier),
             ) {
                 if (clamped > 0.005f) {
@@ -708,7 +701,6 @@ fun StyledVerticalFader(
                     .clip(shape)
                     .background(trackBg)
                     .border(0.75.dp, rimBorder, shape)
-                    .drawMutedHatch(isMuted)
                     .then(gestureModifier),
             ) {
                 if (clamped > 0.005f) {
@@ -761,7 +753,6 @@ fun StyledVerticalFader(
                     .clip(shape)
                     .background(trackBg)
                     .border(1.dp, rimBorder, shape)
-                    .drawMutedHatch(isMuted)
                     .then(gestureModifier),
             ) {
                 if (clamped > 0.005f) {
@@ -824,7 +815,6 @@ fun StyledVerticalFader(
                     .background(if (darkTheme) Color(0x44101B29) else Color(0x3820344A))
                     .background(glassTrack)
                     .border(1.2.dp, glassBorder, shape)
-                    .drawMutedHatch(isMuted)
                     .then(gestureModifier),
             ) {
                 if (clamped > 0.005f) {
@@ -887,7 +877,6 @@ fun StyledVerticalFader(
                     .clip(outerShape)
                     .background(Color(0xC812151C))
                     .border(0.9.dp, Color(0x42FFFFFF), outerShape)
-                    .drawMutedHatch(isMuted)
                     .padding(horizontal = (6f * scaleFactor).dp, vertical = (7f * scaleFactor).dp)
                     .then(gestureModifier),
             ) {
@@ -948,7 +937,6 @@ fun StyledVerticalFader(
                     .clip(shape)
                     .background(Color(0xD90C0E18))
                     .border(1.3.dp, borderBrush, shape)
-                    .drawMutedHatch(isMuted)
                     .padding((3f * scaleFactor).dp)
                     .clip(RoundedCornerShape((11f * scaleFactor).dp))
                     .then(gestureModifier),
@@ -1015,7 +1003,6 @@ fun StyledVerticalFader(
                     .clip(shape)
                     .background(trackBg)
                     .border(0.9.dp, rimBorder, shape)
-                    .drawMutedHatch(isMuted)
                     .then(gestureModifier),
             ) {
                 Column(
@@ -1060,27 +1047,6 @@ fun StyledVerticalFader(
                     }
                 }
             }
-        }
-    }
-}
-
-private fun Modifier.drawMutedHatch(isMuted: Boolean): Modifier {
-    if (!isMuted) return this
-    return drawWithContent {
-        drawContent()
-        val spacing = 9.dp.toPx()
-        val stroke = 1.6.dp.toPx()
-        val stripeColor = Color(0x3DFFFFFF)
-        val diag = size.width + size.height
-        var offset = -size.height
-        while (offset < diag) {
-            drawLine(
-                color = stripeColor,
-                start = Offset(offset, size.height),
-                end = Offset(offset + size.height, 0f),
-                strokeWidth = stroke,
-            )
-            offset += spacing
         }
     }
 }
