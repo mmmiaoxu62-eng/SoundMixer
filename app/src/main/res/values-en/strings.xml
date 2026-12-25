@@ -32,8 +32,12 @@
     <string name="snackbar_custom_photo_imported">Photo imported to your custom slider</string>
     <string name="snackbar_custom_photo_failed">Failed to import photo, please try another image</string>
     <string name="snackbar_custom_drawing_saved">Drawing saved to your custom slider</string>
+    <string name="snackbar_recipe_copied">Slider recipe code copied to clipboard</string>
+    <string name="snackbar_recipe_imported">Imported skin "%1$s"</string>
+    <string name="snackbar_recipe_invalid">Invalid recipe code. Please paste the complete SM2: string.</string>
 
     <!-- Shizuku status banner -->
+    <string name="shizuku_pill_ready">Ready</string>
     <string name="shizuku_status_connected">Shizuku Connected (UID %1$d)</string>
     <string name="shizuku_status_connecting">Connecting to Shizuku audio engine…</string>
     <string name="shizuku_status_permission_needed">Shizuku permission is required for per-app volume control</string>
@@ -110,6 +114,7 @@
     <string name="overlay_cycle_ringer_mode">Cycle Ring / Vibrate / Silent</string>
     <string name="overlay_expand_streams">Expand Ring, Alarm &amp; Call</string>
     <string name="overlay_collapse_streams">Collapse extra streams</string>
+    <string name="overlay_quick_scenes">Quick volume scenes</string>
     <string name="overlay_shizuku_not_ready">Shizuku not ready. Tap settings gear to authorize.</string>
     <string name="overlay_no_active_apps">No active audio playback. System volume still works normally.</string>
 
@@ -124,9 +129,11 @@
     <string name="action_preview_mute">Preview Mute</string>
     <string name="action_preview_unmute">Unmute</string>
     <string name="label_overlay_theme_mode">Sidebar Appearance</string>
+    <string name="label_app_theme_mode">App Theme</string>
     <string name="theme_mode_system">System</string>
-    <string name="theme_mode_dark">Always Dark</string>
-    <string name="theme_mode_light">Always Light</string>
+    <string name="theme_mode_dark">Dark</string>
+    <string name="theme_mode_amoled">Pure Black OLED</string>
+    <string name="theme_mode_light">Light</string>
     <string name="label_overlay_accent_palette">Accent Color</string>
     <string name="accent_wallpaper">Wallpaper</string>
     <string name="style_custom">Custom DIY</string>
@@ -309,6 +316,17 @@
     <string name="style_follow_global">Follow Global Style</string>
     <string name="section_my_custom_skins">My Custom Skins</string>
     <string name="section_builtin_slider_styles">13 Built-In Styles</string>
+    <string name="action_rename_skin">Rename</string>
+    <string name="custom_rename_skin_title">Rename Custom Skin</string>
+    <string name="action_share_recipe">Share Recipe</string>
+    <string name="action_import_recipe">Import Recipe</string>
+    <string name="custom_import_recipe_title">Import Slider Recipe Code</string>
+    <string name="custom_import_recipe_desc">Paste an SM2: recipe code to import shape, colors, fill FX, and thumb style (personal photos are never shared).</string>
+    <string name="battery_warning_inline">Battery optimization active — sidebar may stop in background</string>
+    <string name="action_fix_battery">Fix</string>
+    <string name="label_battery_whitelist">Background Battery Strategy</string>
+    <string name="desc_battery_whitelist_ok">Set to Unrestricted — hardware volume keys stay active globally</string>
+    <string name="desc_battery_whitelist_warn">Restricted by system battery saver. Set to Unrestricted to prevent volume-key drop in other apps.</string>
 
     <string name="side_left">Left Edge</string>
     <string name="side_right">Right Edge</string>

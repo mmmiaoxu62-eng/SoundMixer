@@ -77,6 +77,7 @@ data class MixerUiState(
     val isAccessibilityEnabledInSettings: Boolean = false,
     val isAutoEnablingAccessibility: Boolean = false,
     val hasWriteSecureSettings: Boolean = false,
+    val isIgnoringBatteryOptimizations: Boolean = true,
     val isVolumeKeyOverlayEnabled: Boolean = true,
     val isVolumeKeyForegroundApp: Boolean = false,
     val overlayAppearance: OverlayAppearanceConfig = OverlayAppearanceConfig(),
@@ -117,4 +118,7 @@ sealed interface MixerUiEvent {
     data object CustomPhotoImported : MixerUiEvent
     data object CustomPhotoImportFailed : MixerUiEvent
     data object CustomDrawingSaved : MixerUiEvent
+    data object RecipeCopied : MixerUiEvent
+    data class RecipeImported(val skinName: String) : MixerUiEvent
+    data object RecipeImportInvalid : MixerUiEvent
 }

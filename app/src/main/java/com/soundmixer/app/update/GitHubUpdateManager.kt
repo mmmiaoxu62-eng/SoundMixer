@@ -235,9 +235,18 @@ object GitHubUpdateManager {
     }
 
     fun openBrowserUrl(context: Context, url: String) {
+        if (!isSafeHttpsUrl(url)) return
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
+    }
+
+    internal fun isSafeHttpsUrl(raw: String?): Boolean {
+        if (raw.isNullOrBlank()) return false
+        return runCatching {
+            val parsed = URL(raw.trim())
+            parsed.protocol.equals("https", ignoreCase = true) && !parsed.host.isNullOrBlank()
+        }.getOrDefault(false)
     }
 
     fun cleanupOldUpdateApks(context: Context) {
@@ -255,6 +264,7 @@ object GitHubUpdateManager {
     ): HttpURLConnection {
         var currentUrl = urlStr
         repeat(MAX_REDIRECTS) {
+            require(isSafeHttpsUrl(currentUrl)) { "Only HTTPS URLs are permitted for updates" }
             val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 connectTimeout = CONNECT_TIMEOUT_MS

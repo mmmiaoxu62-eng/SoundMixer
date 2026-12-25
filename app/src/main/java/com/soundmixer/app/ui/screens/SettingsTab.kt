@@ -37,6 +37,8 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BatteryAlert
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MusicNote
@@ -82,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import com.soundmixer.app.BuildConfig
 import com.soundmixer.app.R
 import com.soundmixer.app.audio.SystemAudioStream
+import com.soundmixer.app.data.AppThemeMode
 import com.soundmixer.app.data.CustomSliderConfig
 import com.soundmixer.app.data.OverlayAccentPreset
 import com.soundmixer.app.data.OverlayAppearanceConfig
@@ -122,11 +125,13 @@ fun SettingsTab(
     onSelectOverlaySide: (OverlayEdgeSide) -> Unit,
     onChangeOverlayVerticalPercent: (Int) -> Unit,
     onSelectOverlayThemeMode: (OverlayThemeMode) -> Unit,
+    onSelectAppThemeMode: (AppThemeMode) -> Unit,
     onSelectOverlayAccentPreset: (OverlayAccentPreset) -> Unit,
     onToggleUseAppIconAccent: (Boolean) -> Unit,
     onToggleEnableHaptics: (Boolean) -> Unit,
     onSelectOverlayAutoDismissMs: (Long) -> Unit,
     onToggleExcludeFromRecents: (Boolean) -> Unit,
+    onOpenBatterySettings: () -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onCheckUpdatesManual: () -> Unit,
     onOpenAvailableUpdateDialog: () -> Unit,
@@ -361,6 +366,28 @@ fun SettingsTab(
                         }
                     }
 
+                    Spacer(Modifier.height(10.dp))
+
+                    // Main App UI Theme Selector (System / Dark / Pure Black AMOLED / Light)
+                    Text(
+                        text = stringResource(R.string.label_app_theme_mode),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        AppThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = appearance.appThemeMode == mode,
+                                onClick = { onSelectAppThemeMode(mode) },
+                                shape = RoundedCornerShape(12.dp),
+                                label = { Text(stringResource(appThemeModeLabelRes(mode))) },
+                            )
+                        }
+                    }
+
                     Spacer(Modifier.height(12.dp))
 
                     // Accent Palette Swatch Row (Wallpaper + 6 curated color swatches)
@@ -551,6 +578,79 @@ fun SettingsTab(
                         title = stringResource(R.string.section_behavior_and_protection),
                         subtitle = null,
                     )
+
+                    // Battery Optimization Whitelist Self-Check Row
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (uiState.isIgnoringBatteryOptimizations) {
+                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (uiState.isIgnoringBatteryOptimizations) {
+                                        Icons.Rounded.BatteryChargingFull
+                                    } else {
+                                        Icons.Rounded.BatteryAlert
+                                    },
+                                    contentDescription = null,
+                                    tint = if (uiState.isIgnoringBatteryOptimizations) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.tertiary
+                                    },
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = stringResource(R.string.label_battery_whitelist),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            if (uiState.isIgnoringBatteryOptimizations) {
+                                                R.string.desc_battery_whitelist_ok
+                                            } else {
+                                                R.string.desc_battery_whitelist_warn
+                                            },
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            if (!uiState.isIgnoringBatteryOptimizations) {
+                                FilledTonalButton(
+                                    onClick = onOpenBatterySettings,
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.action_fix_battery),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     OptionSwitchRow(
                         title = stringResource(R.string.label_use_app_icon_accent),
                         subtitle = stringResource(R.string.desc_use_app_icon_accent),
@@ -1318,6 +1418,13 @@ private fun themeModeLabelRes(mode: OverlayThemeMode): Int = when (mode) {
     OverlayThemeMode.SYSTEM -> R.string.theme_mode_system
     OverlayThemeMode.DARK -> R.string.theme_mode_dark
     OverlayThemeMode.LIGHT -> R.string.theme_mode_light
+}
+
+private fun appThemeModeLabelRes(mode: AppThemeMode): Int = when (mode) {
+    AppThemeMode.SYSTEM -> R.string.theme_mode_system
+    AppThemeMode.DARK -> R.string.theme_mode_dark
+    AppThemeMode.AMOLED -> R.string.theme_mode_amoled
+    AppThemeMode.LIGHT -> R.string.theme_mode_light
 }
 
 internal fun overlayStyleTitleRes(style: OverlaySliderStyle): Int = when (style) {

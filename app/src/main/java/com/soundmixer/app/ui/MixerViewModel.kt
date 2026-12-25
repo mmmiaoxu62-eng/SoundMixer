@@ -2,10 +2,13 @@ package com.soundmixer.app.ui
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -14,6 +17,7 @@ import com.soundmixer.app.BuildConfig
 import com.soundmixer.app.audio.AudioPlaybackReflect
 import com.soundmixer.app.audio.SystemAudioStream
 import com.soundmixer.app.data.AppAudioRule
+import com.soundmixer.app.data.AppThemeMode
 import com.soundmixer.app.data.CustomSliderConfig
 import com.soundmixer.app.data.CustomSliderSkin
 import com.soundmixer.app.data.DrawingStroke
@@ -63,6 +67,7 @@ class MixerViewModel(
         val isAccessibilityEnabledInSettings: Boolean = false,
         val isAutoEnablingAccessibility: Boolean = false,
         val hasWriteSecureSettings: Boolean = false,
+        val isIgnoringBatteryOptimizations: Boolean = true,
     )
 
     private val controls = MutableStateFlow(UiControlState())
@@ -219,6 +224,7 @@ class MixerViewModel(
             isAccessibilityEnabledInSettings = aux.accessibilityRunning || ctrl.isAccessibilityEnabledInSettings,
             isAutoEnablingAccessibility = ctrl.isAutoEnablingAccessibility,
             hasWriteSecureSettings = ctrl.hasWriteSecureSettings,
+            isIgnoringBatteryOptimizations = ctrl.isIgnoringBatteryOptimizations,
             isVolumeKeyOverlayEnabled = aux.volumeKeyOverlayEnabled,
             isVolumeKeyForegroundApp = aux.volumeKeyForegroundApp,
             overlayAppearance = aux.overlayAppearance,
@@ -528,11 +534,35 @@ class MixerViewModel(
     fun onRefreshAccessibilityStatus(context: Context) {
         val enabled = VolumeKeyAccessibilityService.isEnabledInSettings(context)
         val hasSecure = repository.hasWriteSecureSettings()
+        val pm = context.getSystemService(PowerManager::class.java)
+        val ignoringBattery = runCatching {
+            pm?.isIgnoringBatteryOptimizations(context.packageName) ?: true
+        }.getOrDefault(true)
         controls.update {
             it.copy(
                 isAccessibilityEnabledInSettings = enabled,
                 hasWriteSecureSettings = hasSecure,
+                isIgnoringBatteryOptimizations = ignoringBattery,
             )
+        }
+    }
+
+    fun onOpenBatteryOptimizationSettings(context: Context) {
+        val appDetails = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${context.packageName}"),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = runCatching {
+            context.startActivity(appDetails)
+            true
+        }.getOrDefault(false)
+        if (!opened) {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
         }
     }
 
@@ -674,6 +704,12 @@ class MixerViewModel(
         }
     }
 
+    fun onSelectAppThemeMode(mode: AppThemeMode) {
+        viewModelScope.launch {
+            repository.setAppThemeMode(mode)
+        }
+    }
+
     fun onSelectOverlayAccentPreset(preset: OverlayAccentPreset) {
         viewModelScope.launch {
             repository.setOverlayAccentPreset(preset)
@@ -730,6 +766,27 @@ class MixerViewModel(
         viewModelScope.launch {
             repository.deleteCustomSkin(skinId)
         }
+    }
+
+    fun onRenameCustomSkin(skinId: String, newName: String) {
+        viewModelScope.launch {
+            repository.renameCustomSkin(skinId, newName)
+        }
+    }
+
+    fun onImportCustomSkinRecipe(rawCode: String) {
+        viewModelScope.launch {
+            val imported = repository.importCustomSkinFromRecipe(rawCode)
+            if (imported != null) {
+                _events.tryEmit(MixerUiEvent.RecipeImported(imported.name))
+            } else {
+                _events.tryEmit(MixerUiEvent.RecipeImportInvalid)
+            }
+        }
+    }
+
+    fun onRecipeCopied() {
+        _events.tryEmit(MixerUiEvent.RecipeCopied)
     }
 
     fun onUpdateCustomSliderConfig(config: CustomSliderConfig) {
@@ -943,6 +1000,9 @@ class MixerViewModel(
 
     suspend fun loadAppIcon(packageName: String): Drawable? =
         repository.loadAppIcon(packageName)
+
+    suspend fun loadAppAccentColor(packageName: String): Int? =
+        repository.loadAppAccentColor(packageName)
 
     class Factory(private val repository: MixerRepository) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

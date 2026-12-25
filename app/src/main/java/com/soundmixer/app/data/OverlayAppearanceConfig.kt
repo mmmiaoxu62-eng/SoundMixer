@@ -67,6 +67,18 @@ enum class OverlayThemeMode(val storageKey: String) {
     }
 }
 
+enum class AppThemeMode(val storageKey: String) {
+    SYSTEM("system"),
+    DARK("dark"),
+    AMOLED("amoled"),
+    LIGHT("light");
+
+    companion object {
+        fun fromKey(key: String?): AppThemeMode =
+            entries.firstOrNull { it.storageKey == key } ?: SYSTEM
+    }
+}
+
 enum class OverlayAccentPreset(
     val storageKey: String,
     val primaryArgb: Long?,
@@ -93,6 +105,7 @@ data class OverlayAppearanceConfig(
     val verticalPositionPercent: Int = 50,
     val excludeFromRecents: Boolean = false,
     val themeMode: OverlayThemeMode = OverlayThemeMode.SYSTEM,
+    val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val accentPreset: OverlayAccentPreset = OverlayAccentPreset.WALLPAPER,
     val useAppIconAccent: Boolean = true,
     val enableHaptics: Boolean = true,

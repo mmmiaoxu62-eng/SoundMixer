@@ -23,4 +23,15 @@ class VersionComparatorTest {
         assertEquals("2.1.3", VersionComparator.normalize("V2.1.3-beta1"))
         assertEquals(listOf(2, 1, 3), VersionComparator.parseParts("v2.1.3+build4"))
     }
+
+    @Test
+    fun updateManagerAcceptsOnlyValidHttpsUrls() {
+        assertTrue(GitHubUpdateManager.isSafeHttpsUrl("https://api.github.com/repos/a/b/releases/latest"))
+        assertTrue(GitHubUpdateManager.isSafeHttpsUrl("https://objects.githubusercontent.com/file.apk"))
+        assertFalse(GitHubUpdateManager.isSafeHttpsUrl("http://github.com/evil.apk"))
+        assertFalse(GitHubUpdateManager.isSafeHttpsUrl("javascript:alert(1)"))
+        assertFalse(GitHubUpdateManager.isSafeHttpsUrl("file:///etc/passwd"))
+        assertFalse(GitHubUpdateManager.isSafeHttpsUrl(""))
+        assertFalse(GitHubUpdateManager.isSafeHttpsUrl(null))
+    }
 }

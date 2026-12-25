@@ -22,7 +22,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,8 +34,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.soundmixer.app.R
@@ -48,6 +49,7 @@ import kotlin.math.roundToInt
 fun SystemVolumeCard(
     streams: List<SystemStreamVolume>,
     expanded: Boolean,
+    enableHaptics: Boolean,
     onToggleExpanded: () -> Unit,
     onSetStreamVolume: (SystemAudioStream, Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -94,6 +96,8 @@ fun SystemVolumeCard(
             if (mediaStream != null) {
                 SystemStreamSliderRow(
                     streamVolume = mediaStream,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    enableHaptics = enableHaptics,
                     onSetVolume = { onSetStreamVolume(mediaStream.stream, it) },
                 )
             }
@@ -101,9 +105,16 @@ fun SystemVolumeCard(
             AnimatedVisibility(visible = expanded) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     otherStreams.forEach { streamVolume ->
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(8.dp))
+                        val accent = when (streamVolume.stream) {
+                            SystemAudioStream.RING -> MaterialTheme.colorScheme.tertiary
+                            SystemAudioStream.ALARM -> MaterialTheme.colorScheme.secondary
+                            else -> MaterialTheme.colorScheme.primary
+                        }
                         SystemStreamSliderRow(
                             streamVolume = streamVolume,
+                            accentColor = accent,
+                            enableHaptics = enableHaptics,
                             onSetVolume = { onSetStreamVolume(streamVolume.stream, it) },
                         )
                     }
@@ -116,6 +127,8 @@ fun SystemVolumeCard(
 @Composable
 private fun SystemStreamSliderRow(
     streamVolume: SystemStreamVolume,
+    accentColor: Color,
+    enableHaptics: Boolean,
     onSetVolume: (Int) -> Unit,
 ) {
     val label = stringResource(streamLabelRes(streamVolume.stream))
@@ -142,17 +155,23 @@ private fun SystemStreamSliderRow(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = accentColor,
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(8.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.width(42.dp),
+            modifier = Modifier.width(40.dp),
         )
-        Slider(
+        Spacer(Modifier.width(4.dp))
+        PillHorizontalSlider(
             value = sliderPos.coerceIn(minVal, maxVal),
+            valueRange = minVal..maxVal,
+            accentColor = accentColor,
+            isMuted = displayPercent == 0,
+            enableHaptics = enableHaptics,
+            height = 30.dp,
             onValueChange = { value ->
                 isDragging = true
                 sliderPos = value
@@ -168,15 +187,17 @@ private fun SystemStreamSliderRow(
                 lastSentIndex = targetIndex
                 onSetVolume(targetIndex)
             },
-            valueRange = minVal..maxVal,
             modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
             text = "$displayPercent%",
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontFeatureSettings = "tnum",
+                fontWeight = FontWeight.SemiBold,
+            ),
             textAlign = TextAlign.End,
-            modifier = Modifier.width(42.dp),
+            modifier = Modifier.width(40.dp),
         )
     }
 }

@@ -1,12 +1,19 @@
 package com.soundmixer.app
 
 import android.app.ActivityManager
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
+import com.soundmixer.app.data.AppThemeMode
 import com.soundmixer.app.overlay.VolumeKeyAccessibilityService
 import com.soundmixer.app.ui.MixerViewModel
 import com.soundmixer.app.ui.screens.MixerMainScreen
@@ -36,7 +43,28 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            SoundMixerTheme {
+            val appearance by app.mixerRepository.overlayAppearance.collectAsState()
+            val systemDark = isSystemInDarkTheme()
+            val darkTheme = when (appearance.appThemeMode) {
+                AppThemeMode.SYSTEM -> systemDark
+                AppThemeMode.DARK, AppThemeMode.AMOLED -> true
+                AppThemeMode.LIGHT -> false
+            }
+            val pureBlack = appearance.appThemeMode == AppThemeMode.AMOLED
+
+            LaunchedEffect(darkTheme) {
+                val barStyle = if (darkTheme) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+            }
+
+            SoundMixerTheme(
+                darkTheme = darkTheme,
+                pureBlack = pureBlack,
+            ) {
                 MixerMainScreen(viewModel = viewModel)
             }
         }

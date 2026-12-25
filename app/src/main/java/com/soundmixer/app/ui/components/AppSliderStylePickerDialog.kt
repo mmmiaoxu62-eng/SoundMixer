@@ -1,10 +1,11 @@
 package com.soundmixer.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,10 +15,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.AlertDialog
@@ -32,18 +35,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.soundmixer.app.R
 import com.soundmixer.app.data.AppSliderStyleRef
+import com.soundmixer.app.data.CustomSliderConfig
 import com.soundmixer.app.data.CustomSliderSkin
+import com.soundmixer.app.data.OverlayAccentPreset
+import com.soundmixer.app.data.OverlayAppearanceConfig
 import com.soundmixer.app.data.OverlaySliderStyle
 import com.soundmixer.app.data.ResolvedAppSliderStyle
+import com.soundmixer.app.overlay.StyledVerticalFader
+import com.soundmixer.app.overlay.resolveOverlayAccentPair
+import com.soundmixer.app.overlay.resolveOverlayDarkTheme
 import com.soundmixer.app.ui.screens.overlayStyleTitleRes
 
 /**
  * Compact clickable row inside expanded app cards ("混音台" & "应用库") showing the app's
- * assigned slider style (default: "跟随全局") and opening the per-app style picker.
+ * assigned slider style (default: "跟随全局") and opening the visual per-app style picker.
  */
 @Composable
 fun PerAppSliderStyleRow(
@@ -104,17 +118,29 @@ fun PerAppSliderStyleRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Visual mini-slider thumbnail picker for assigning an individual app its own DIY skin
+ * or any of the 13 built-in styles (instead of plain text chips).
+ */
 @Composable
 fun AppSliderStylePickerDialog(
     appLabel: String,
     currentStyleRef: String?,
     customSkins: List<CustomSliderSkin>,
+    overlayAppearance: OverlayAppearanceConfig = OverlayAppearanceConfig(),
     onSelectStyleRef: (String?) -> Unit,
     onOpenCustomStudio: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val parsed = AppSliderStyleRef.parse(currentStyleRef)
+    val darkTheme = resolveOverlayDarkTheme(overlayAppearance.themeMode)
+    val useCustomAccent = overlayAppearance.accentPreset != OverlayAccentPreset.WALLPAPER
+    val (accentPrimary, accentSecondary) = resolveOverlayAccentPair(
+        preset = overlayAppearance.accentPreset,
+        darkTheme = darkTheme,
+    )
+
+    val builtInStyles = OverlaySliderStyle.entries.filter { it != OverlaySliderStyle.CUSTOM }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -124,7 +150,7 @@ fun AppSliderStylePickerDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 380.dp)
+                    .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
                 FilterChip(
@@ -161,21 +187,33 @@ fun AppSliderStylePickerDialog(
                     }
                 }
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    customSkins.forEach { skin ->
-                        val selected = parsed is ResolvedAppSliderStyle.CustomSkin && parsed.skinId == skin.id
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                onSelectStyleRef(AppSliderStyleRef.forSkin(skin.id))
-                                onDismiss()
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            label = { Text(skin.name) },
-                        )
+                // 3-column visual preview grid for saved DIY skins
+                customSkins.chunked(3).forEach { rowSkins ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        rowSkins.forEach { skin ->
+                            val selected = parsed is ResolvedAppSliderStyle.CustomSkin && parsed.skinId == skin.id
+                            MiniSliderStyleCard(
+                                label = skin.name,
+                                style = OverlaySliderStyle.CUSTOM,
+                                customConfig = skin.config,
+                                selected = selected,
+                                darkTheme = darkTheme,
+                                accentPrimary = accentPrimary,
+                                accentSecondary = accentSecondary,
+                                useCustomAccent = useCustomAccent,
+                                onClick = {
+                                    onSelectStyleRef(AppSliderStyleRef.forSkin(skin.id))
+                                    onDismiss()
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(3 - rowSkins.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
 
@@ -186,24 +224,34 @@ fun AppSliderStylePickerDialog(
                     style = MaterialTheme.typography.labelLarge,
                 )
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    OverlaySliderStyle.entries
-                        .filter { it != OverlaySliderStyle.CUSTOM }
-                        .forEach { style ->
+                // 3-column visual preview grid for 13 built-in styles
+                builtInStyles.chunked(3).forEach { rowStyles ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        rowStyles.forEach { style ->
                             val selected = parsed is ResolvedAppSliderStyle.BuiltIn && parsed.style == style
-                            FilterChip(
+                            MiniSliderStyleCard(
+                                label = stringResource(overlayStyleTitleRes(style)),
+                                style = style,
+                                customConfig = CustomSliderConfig(),
                                 selected = selected,
+                                darkTheme = darkTheme,
+                                accentPrimary = accentPrimary,
+                                accentSecondary = accentSecondary,
+                                useCustomAccent = useCustomAccent,
                                 onClick = {
                                     onSelectStyleRef(AppSliderStyleRef.forBuiltIn(style))
                                     onDismiss()
                                 },
-                                shape = RoundedCornerShape(12.dp),
-                                label = { Text(stringResource(overlayStyleTitleRes(style))) },
+                                modifier = Modifier.weight(1f),
                             )
                         }
+                        repeat(3 - rowStyles.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
             }
@@ -214,6 +262,108 @@ fun AppSliderStylePickerDialog(
             }
         },
     )
+}
+
+@Composable
+private fun MiniSliderStyleCard(
+    label: String,
+    style: OverlaySliderStyle,
+    customConfig: CustomSliderConfig,
+    selected: Boolean,
+    darkTheme: Boolean,
+    accentPrimary: Color,
+    accentSecondary: Color,
+    useCustomAccent: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val stageBrush = Brush.linearGradient(
+        colors = if (darkTheme) {
+            listOf(Color(0xFF1A2538), Color(0xFF28223D))
+        } else {
+            listOf(Color(0xFFDCEBFF), Color(0xFFEBDDFB))
+        },
+    )
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = BorderStroke(
+            width = if (selected) 1.8.dp else 0.8.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            },
+        ),
+        modifier = modifier,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(stageBrush),
+            ) {
+                StyledVerticalFader(
+                    style = style,
+                    fraction = 0.66f,
+                    accentColor = accentPrimary,
+                    secondaryGradientColor = accentSecondary,
+                    isMuted = false,
+                    barHeight = 50.dp,
+                    barWidth = when (style) {
+                        OverlaySliderStyle.IOS_CONTROL -> 22.dp
+                        OverlaySliderStyle.ULTRA_SLIM -> 15.dp
+                        OverlaySliderStyle.CUSTOM -> (customConfig.clampedWidthDp * 0.45f).dp.coerceIn(14.dp, 26.dp)
+                        else -> 20.dp
+                    },
+                    darkTheme = darkTheme,
+                    useCustomAccent = useCustomAccent,
+                    interactive = false,
+                    enableHaptics = false,
+                    customConfig = customConfig,
+                )
+                if (selected) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp)
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(11.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(5.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
 }
 
 @Composable

@@ -132,4 +132,12 @@ class CustomSliderConfigTest {
             assertEquals(tpl.thumbSizeDp, tpl.clampedThumbSizeDp)
         }
     }
+
+    @Test
+    fun recipeCodecHandlesInvalidInputSafely() {
+        assertEquals(null, CustomSliderCodec.decodeRecipe(null))
+        assertEquals(null, CustomSliderCodec.decodeRecipe(""))
+        assertEquals(null, CustomSliderCodec.decodeRecipe("SM1:notvalid"))
+        assertEquals(null, CustomSliderCodec.decodeRecipe("SM2:!!!not-base64!!!"))
+    }
 }

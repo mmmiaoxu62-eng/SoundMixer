@@ -1,9 +1,18 @@
 package com.soundmixer.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Apps
@@ -26,6 +35,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -35,7 +45,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -127,6 +140,16 @@ fun MixerMainScreen(
                 MixerUiEvent.CustomDrawingSaved -> context.getString(
                     R.string.snackbar_custom_drawing_saved,
                 )
+                MixerUiEvent.RecipeCopied -> context.getString(
+                    R.string.snackbar_recipe_copied,
+                )
+                is MixerUiEvent.RecipeImported -> context.getString(
+                    R.string.snackbar_recipe_imported,
+                    event.skinName,
+                )
+                MixerUiEvent.RecipeImportInvalid -> context.getString(
+                    R.string.snackbar_recipe_invalid,
+                )
             }
             snackbarHostState.showSnackbar(msg)
         }
@@ -215,6 +238,9 @@ fun MixerMainScreen(
             enableHaptics = uiState.overlayAppearance.enableHaptics,
             onSelectSkin = viewModel::onSelectCustomSkin,
             onCreateNewSkin = viewModel::onCreateCustomSkin,
+            onRenameSkin = viewModel::onRenameCustomSkin,
+            onImportRecipeCode = viewModel::onImportCustomSkinRecipe,
+            onRecipeCopied = viewModel::onRecipeCopied,
             onDeleteSkin = viewModel::onDeleteCustomSkin,
             onUpdateConfig = viewModel::onUpdateCustomSliderConfig,
             onImportPhotoUri = viewModel::onImportCustomPhoto,
@@ -281,6 +307,31 @@ fun MixerMainScreen(
                 },
                 scrollBehavior = scrollBehavior,
                 actions = {
+                    if (uiState.shizukuStatus.isReady) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+                            modifier = Modifier.padding(end = 4.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF22C55E)),
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = stringResource(R.string.shizuku_pill_ready),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                        }
+                    }
                     IconButton(onClick = viewModel::onShowGuideSheet) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
@@ -383,7 +434,9 @@ fun MixerMainScreen(
                     icon = {
                         BadgedBox(
                             badge = {
-                                if (uiState.isAccessibilityRunning && uiState.isVolumeKeyOverlayEnabled) {
+                                if (uiState.updateUiState.availableRelease != null) {
+                                    Badge(containerColor = MaterialTheme.colorScheme.error)
+                                } else if (uiState.isSidebarActive) {
                                     Badge()
                                 }
                             },
@@ -404,83 +457,98 @@ fun MixerMainScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            ShizukuStatusBanner(
-                status = uiState.shizukuStatus,
-                onRequestPermission = viewModel::onRequestShizukuPermission,
-                onOpenShizuku = { viewModel.onOpenShizuku(context) },
-                onReconnect = viewModel::onRefresh,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
-
-            when (uiState.selectedTab) {
-                MixerTab.MIXER -> ActiveMixerTab(
-                    uiState = uiState,
-                    loadIcon = viewModel::loadAppIcon,
-                    onToggleSidebarMasterSwitch = { enabled ->
-                        viewModel.onToggleSidebarMasterSwitch(context, enabled)
-                    },
-                    onToggleSystemVolumeExpanded = viewModel::onToggleSystemVolumeExpanded,
-                    onSetSystemStreamVolume = viewModel::onSetSystemStreamVolume,
-                    onPreviewAppVolume = viewModel::onPreviewAppVolume,
-                    onCommitAppVolume = viewModel::onCommitAppVolume,
-                    onToggleMute = viewModel::onToggleMute,
-                    onSetIgnoreAudioFocus = viewModel::onSetIgnoreAudioFocus,
-                    onToggleDynamicsFallback = viewModel::onToggleDynamicsFallback,
-                    onSetAppSliderStyleRef = viewModel::onSetAppSliderStyleRef,
-                    onOpenCustomStudio = viewModel::onOpenCustomStudio,
-                    onResetSingleApp = viewModel::onResetSingleApp,
-                    onApplyScene = viewModel::onApplyScene,
-                    onSaveCurrentAsScene = viewModel::onSaveCurrentAsScene,
-                    onDeleteCustomScene = viewModel::onDeleteCustomScene,
-                    onOpenGuide = viewModel::onShowGuideSheet,
-                    modifier = Modifier.weight(1f),
+            AnimatedVisibility(visible = !uiState.shizukuStatus.isReady) {
+                ShizukuStatusBanner(
+                    status = uiState.shizukuStatus,
+                    onRequestPermission = viewModel::onRequestShizukuPermission,
+                    onOpenShizuku = { viewModel.onOpenShizuku(context) },
+                    onReconnect = viewModel::onRefresh,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
+            }
 
-                MixerTab.LIBRARY -> AppLibraryTab(
-                    uiState = uiState,
-                    loadIcon = viewModel::loadAppIcon,
-                    onSearchQueryChanged = viewModel::onSearchQueryChanged,
-                    onToggleOnlyCustomized = viewModel::onToggleOnlyCustomized,
-                    onToggleShowSystemApps = viewModel::onToggleShowSystemApps,
-                    onPreviewAppVolume = viewModel::onPreviewAppVolume,
-                    onCommitAppVolume = viewModel::onCommitAppVolume,
-                    onToggleMute = viewModel::onToggleMute,
-                    onSetIgnoreAudioFocus = viewModel::onSetIgnoreAudioFocus,
-                    onToggleDynamicsFallback = viewModel::onToggleDynamicsFallback,
-                    onSetAppSliderStyleRef = viewModel::onSetAppSliderStyleRef,
-                    onOpenCustomStudio = viewModel::onOpenCustomStudio,
-                    onResetSingleApp = viewModel::onResetSingleApp,
-                    modifier = Modifier.weight(1f),
-                )
+            Crossfade(
+                targetState = uiState.selectedTab,
+                animationSpec = tween(durationMillis = 180),
+                label = "main_tab_crossfade",
+                modifier = Modifier.weight(1f),
+            ) { tab ->
+                when (tab) {
+                    MixerTab.MIXER -> ActiveMixerTab(
+                        uiState = uiState,
+                        loadIcon = viewModel::loadAppIcon,
+                        loadAccentColor = viewModel::loadAppAccentColor,
+                        onToggleSidebarMasterSwitch = { enabled ->
+                            viewModel.onToggleSidebarMasterSwitch(context, enabled)
+                        },
+                        onOpenBatterySettings = {
+                            viewModel.onOpenBatteryOptimizationSettings(context)
+                        },
+                        onToggleSystemVolumeExpanded = viewModel::onToggleSystemVolumeExpanded,
+                        onSetSystemStreamVolume = viewModel::onSetSystemStreamVolume,
+                        onPreviewAppVolume = viewModel::onPreviewAppVolume,
+                        onCommitAppVolume = viewModel::onCommitAppVolume,
+                        onToggleMute = viewModel::onToggleMute,
+                        onSetIgnoreAudioFocus = viewModel::onSetIgnoreAudioFocus,
+                        onToggleDynamicsFallback = viewModel::onToggleDynamicsFallback,
+                        onSetAppSliderStyleRef = viewModel::onSetAppSliderStyleRef,
+                        onOpenCustomStudio = viewModel::onOpenCustomStudio,
+                        onResetSingleApp = viewModel::onResetSingleApp,
+                        onApplyScene = viewModel::onApplyScene,
+                        onSaveCurrentAsScene = viewModel::onSaveCurrentAsScene,
+                        onDeleteCustomScene = viewModel::onDeleteCustomScene,
+                        onOpenGuide = viewModel::onShowGuideSheet,
+                    )
 
-                MixerTab.SETTINGS -> SettingsTab(
-                    uiState = uiState,
-                    customPhoto = customPhoto,
-                    customDrawing = customDrawing,
-                    customThumbPhoto = customThumbPhoto,
-                    customThumbDrawing = customThumbDrawing,
-                    onToggleVolumeKeyOverlay = viewModel::onToggleVolumeKeyOverlay,
-                    onToggleVolumeKeyForegroundApp = viewModel::onToggleVolumeKeyForegroundApp,
-                    onSelectOverlayStyle = viewModel::onSelectOverlayStyle,
-                    onOpenCustomStudio = viewModel::onOpenCustomStudio,
-                    onSelectOverlaySide = viewModel::onSelectOverlaySide,
-                    onChangeOverlayVerticalPercent = viewModel::onChangeOverlayVerticalPercent,
-                    onSelectOverlayThemeMode = viewModel::onSelectOverlayThemeMode,
-                    onSelectOverlayAccentPreset = viewModel::onSelectOverlayAccentPreset,
-                    onToggleUseAppIconAccent = viewModel::onToggleUseAppIconAccent,
-                    onToggleEnableHaptics = viewModel::onToggleEnableHaptics,
-                    onSelectOverlayAutoDismissMs = viewModel::onSelectOverlayAutoDismissMs,
-                    onToggleExcludeFromRecents = viewModel::onToggleExcludeFromRecents,
-                    onToggleAutoCheckUpdates = viewModel::onToggleAutoCheckUpdates,
-                    onCheckUpdatesManual = viewModel::onCheckUpdatesManual,
-                    onOpenAvailableUpdateDialog = viewModel::onOpenAvailableUpdateDialog,
-                    onOpenGitHubRepo = { viewModel.onOpenBrowserUrl(context, GitHubUpdateManager.repoHtmlUrl) },
-                    onAutoEnableAccessibility = { viewModel.onAutoEnableAccessibility(context) },
-                    onTestFloatingOverlay = viewModel::onTestFloatingOverlay,
-                    onOpenAccessibilitySettings = { viewModel.onOpenAccessibilitySettings(context) },
-                    onShowResetDialog = viewModel::onShowResetDialog,
-                    modifier = Modifier.weight(1f),
-                )
+                    MixerTab.LIBRARY -> AppLibraryTab(
+                        uiState = uiState,
+                        loadIcon = viewModel::loadAppIcon,
+                        loadAccentColor = viewModel::loadAppAccentColor,
+                        onSearchQueryChanged = viewModel::onSearchQueryChanged,
+                        onToggleOnlyCustomized = viewModel::onToggleOnlyCustomized,
+                        onToggleShowSystemApps = viewModel::onToggleShowSystemApps,
+                        onPreviewAppVolume = viewModel::onPreviewAppVolume,
+                        onCommitAppVolume = viewModel::onCommitAppVolume,
+                        onToggleMute = viewModel::onToggleMute,
+                        onSetIgnoreAudioFocus = viewModel::onSetIgnoreAudioFocus,
+                        onToggleDynamicsFallback = viewModel::onToggleDynamicsFallback,
+                        onSetAppSliderStyleRef = viewModel::onSetAppSliderStyleRef,
+                        onOpenCustomStudio = viewModel::onOpenCustomStudio,
+                        onResetSingleApp = viewModel::onResetSingleApp,
+                    )
+
+                    MixerTab.SETTINGS -> SettingsTab(
+                        uiState = uiState,
+                        customPhoto = customPhoto,
+                        customDrawing = customDrawing,
+                        customThumbPhoto = customThumbPhoto,
+                        customThumbDrawing = customThumbDrawing,
+                        onToggleVolumeKeyOverlay = viewModel::onToggleVolumeKeyOverlay,
+                        onToggleVolumeKeyForegroundApp = viewModel::onToggleVolumeKeyForegroundApp,
+                        onSelectOverlayStyle = viewModel::onSelectOverlayStyle,
+                        onOpenCustomStudio = viewModel::onOpenCustomStudio,
+                        onSelectOverlaySide = viewModel::onSelectOverlaySide,
+                        onChangeOverlayVerticalPercent = viewModel::onChangeOverlayVerticalPercent,
+                        onSelectOverlayThemeMode = viewModel::onSelectOverlayThemeMode,
+                        onSelectAppThemeMode = viewModel::onSelectAppThemeMode,
+                        onSelectOverlayAccentPreset = viewModel::onSelectOverlayAccentPreset,
+                        onToggleUseAppIconAccent = viewModel::onToggleUseAppIconAccent,
+                        onToggleEnableHaptics = viewModel::onToggleEnableHaptics,
+                        onSelectOverlayAutoDismissMs = viewModel::onSelectOverlayAutoDismissMs,
+                        onToggleExcludeFromRecents = viewModel::onToggleExcludeFromRecents,
+                        onOpenBatterySettings = {
+                            viewModel.onOpenBatteryOptimizationSettings(context)
+                        },
+                        onToggleAutoCheckUpdates = viewModel::onToggleAutoCheckUpdates,
+                        onCheckUpdatesManual = viewModel::onCheckUpdatesManual,
+                        onOpenAvailableUpdateDialog = viewModel::onOpenAvailableUpdateDialog,
+                        onOpenGitHubRepo = { viewModel.onOpenBrowserUrl(context, GitHubUpdateManager.repoHtmlUrl) },
+                        onAutoEnableAccessibility = { viewModel.onAutoEnableAccessibility(context) },
+                        onTestFloatingOverlay = viewModel::onTestFloatingOverlay,
+                        onOpenAccessibilitySettings = { viewModel.onOpenAccessibilitySettings(context) },
+                        onShowResetDialog = viewModel::onShowResetDialog,
+                    )
+                }
             }
         }
     }

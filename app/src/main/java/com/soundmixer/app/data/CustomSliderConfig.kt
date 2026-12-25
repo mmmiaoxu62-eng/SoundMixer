@@ -2,6 +2,7 @@ package com.soundmixer.app.data
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Base64
 
 enum class CustomSliderShape(val storageKey: String) {
     ROUNDED("rounded"),
@@ -400,5 +401,59 @@ object CustomSliderCodec {
                 config = migratedConfig,
             ),
         )
+    }
+
+    private const val RECIPE_PREFIX = "SM2:"
+
+    /**
+     * Encodes a portable, privacy-safe DIY slider recipe string (`SM2:...`) containing
+     * shape, colors, fill FX, glass/neon, and vector thumb style (never includes personal photos).
+     */
+    fun encodeRecipe(name: String, config: CustomSliderConfig): String {
+        val portableThumb = when (config.effectiveThumbStyle) {
+            CustomThumbStyle.PHOTO,
+            CustomThumbStyle.DRAWING,
+            -> CustomThumbStyle.KNOB
+            else -> config.effectiveThumbStyle
+        }
+        val clean = config.copy(
+            photoEnabled = false,
+            photoVersion = 0L,
+            drawingEnabled = false,
+            drawingVersion = 0L,
+            thumbStyle = portableThumb,
+            thumbPhotoVersion = 0L,
+            thumbDrawingVersion = 0L,
+        )
+        val payload = JSONObject().apply {
+            put("v", 2)
+            put("name", name.trim().take(16).ifBlank { "Shared Skin" })
+            put("cfg", toJson(clean))
+        }.toString()
+        val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(payload.toByteArray(Charsets.UTF_8))
+        return "$RECIPE_PREFIX$encoded"
+    }
+
+    /** Decodes a shared `SM2:...` recipe string into (skinName, config), or null if malformed. */
+    fun decodeRecipe(raw: String?): Pair<String, CustomSliderConfig>? {
+        val trimmed = raw?.trim().orEmpty()
+        if (!trimmed.startsWith(RECIPE_PREFIX, ignoreCase = false)) return null
+        val b64 = trimmed.removePrefix(RECIPE_PREFIX).trim()
+        if (b64.isEmpty() || b64.length > 4096) return null
+        return runCatching {
+            val jsonStr = String(Base64.getUrlDecoder().decode(b64), Charsets.UTF_8)
+            val root = JSONObject(jsonStr)
+            val cfgObj = root.optJSONObject("cfg") ?: return null
+            val name = root.optString("name").trim().take(16).ifBlank { "Shared Skin" }
+            val parsed = fromJson(cfgObj).copy(
+                photoEnabled = false,
+                photoVersion = 0L,
+                drawingEnabled = false,
+                drawingVersion = 0L,
+                thumbPhotoVersion = 0L,
+                thumbDrawingVersion = 0L,
+            )
+            name to parsed
+        }.getOrNull()
     }
 }

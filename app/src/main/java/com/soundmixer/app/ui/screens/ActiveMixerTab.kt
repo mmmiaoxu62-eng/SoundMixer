@@ -23,8 +23,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,7 +60,9 @@ import kotlin.math.sin
 fun ActiveMixerTab(
     uiState: MixerUiState,
     loadIcon: suspend (String) -> Drawable?,
+    loadAccentColor: suspend (String) -> Int?,
     onToggleSidebarMasterSwitch: (Boolean) -> Unit,
+    onOpenBatterySettings: () -> Unit,
     onToggleSystemVolumeExpanded: () -> Unit,
     onSetSystemStreamVolume: (SystemAudioStream, Int) -> Unit,
     onPreviewAppVolume: (String, Int, Int) -> Unit,
@@ -89,6 +93,7 @@ fun ActiveMixerTab(
             HomeSidebarSwitchCard(
                 uiState = uiState,
                 onCheckedChange = onToggleSidebarMasterSwitch,
+                onOpenBatterySettings = onOpenBatterySettings,
             )
         }
 
@@ -96,6 +101,7 @@ fun ActiveMixerTab(
             SystemVolumeCard(
                 streams = uiState.systemStreams,
                 expanded = uiState.isSystemVolumeExpanded,
+                enableHaptics = uiState.overlayAppearance.enableHaptics,
                 onToggleExpanded = onToggleSystemVolumeExpanded,
                 onSetStreamVolume = onSetSystemStreamVolume,
             )
@@ -137,7 +143,9 @@ fun ActiveMixerTab(
                     item = appItem,
                     controlsEnabled = uiState.shizukuStatus.isReady,
                     customSkins = uiState.customSkins,
+                    overlayAppearance = uiState.overlayAppearance,
                     loadIcon = loadIcon,
+                    loadAccentColor = loadAccentColor,
                     onPreviewVolume = { percent ->
                         onPreviewAppVolume(appItem.packageName, appItem.uid, percent)
                     },
@@ -156,6 +164,7 @@ fun ActiveMixerTab(
                     },
                     onOpenCustomStudio = onOpenCustomStudio,
                     onResetApp = { onResetSingleApp(appItem.packageName, appItem.uid) },
+                    modifier = Modifier.animateItem(),
                 )
             }
         }
@@ -170,6 +179,7 @@ fun ActiveMixerTab(
 private fun HomeSidebarSwitchCard(
     uiState: MixerUiState,
     onCheckedChange: (Boolean) -> Unit,
+    onOpenBatterySettings: () -> Unit,
 ) {
     val active = uiState.isSidebarActive
     val statusRes = when {
@@ -189,63 +199,105 @@ private fun HomeSidebarSwitchCard(
         },
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 12.dp),
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Tune,
-                    contentDescription = null,
-                    tint = if (active) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = stringResource(R.string.home_sidebar_switch_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = stringResource(statusRes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (active) {
-                            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = null,
+                        tint = if (active) {
+                            MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = stringResource(R.string.home_sidebar_switch_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = stringResource(statusRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (active) {
+                                MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (uiState.isAutoEnablingAccessibility) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Switch(
+                        checked = active,
+                        enabled = !uiState.isAutoEnablingAccessibility,
+                        onCheckedChange = onCheckedChange,
                     )
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (uiState.isAutoEnablingAccessibility) {
-                    CircularProgressIndicator(
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                }
-                Switch(
-                    checked = active,
-                    enabled = !uiState.isAutoEnablingAccessibility,
-                    onCheckedChange = onCheckedChange,
+            if (!uiState.isIgnoringBatteryOptimizations) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.padding(horizontal = 14.dp),
                 )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.BatteryAlert,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.battery_warning_inline),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    TextButton(onClick = onOpenBatterySettings) {
+                        Text(
+                            text = stringResource(R.string.action_fix_battery),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
             }
         }
     }

@@ -68,6 +68,7 @@ class MixerPreferencesStore(private val context: Context) {
             verticalPositionPercent = (prefs[KEY_OVERLAY_VERTICAL_POS] ?: 50).coerceIn(10, 90),
             excludeFromRecents = prefs[KEY_EXCLUDE_FROM_RECENTS] ?: false,
             themeMode = OverlayThemeMode.fromKey(prefs[KEY_OVERLAY_THEME_MODE]),
+            appThemeMode = AppThemeMode.fromKey(prefs[KEY_APP_THEME_MODE]),
             accentPreset = OverlayAccentPreset.fromKey(prefs[KEY_OVERLAY_ACCENT_PRESET]),
             useAppIconAccent = prefs[KEY_OVERLAY_APP_ICON_ACCENT] ?: true,
             enableHaptics = prefs[KEY_OVERLAY_HAPTICS] ?: true,
@@ -134,6 +135,12 @@ class MixerPreferencesStore(private val context: Context) {
     suspend fun setOverlayThemeMode(mode: OverlayThemeMode) {
         context.mixerDataStore.edit { prefs ->
             prefs[KEY_OVERLAY_THEME_MODE] = mode.storageKey
+        }
+    }
+
+    suspend fun setAppThemeMode(mode: AppThemeMode) {
+        context.mixerDataStore.edit { prefs ->
+            prefs[KEY_APP_THEME_MODE] = mode.storageKey
         }
     }
 
@@ -325,6 +332,7 @@ class MixerPreferencesStore(private val context: Context) {
         private val KEY_OVERLAY_VERTICAL_POS = intPreferencesKey("overlay_vertical_position")
         private val KEY_EXCLUDE_FROM_RECENTS = booleanPreferencesKey("exclude_from_recents")
         private val KEY_OVERLAY_THEME_MODE = stringPreferencesKey("overlay_theme_mode")
+        private val KEY_APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
         private val KEY_OVERLAY_ACCENT_PRESET = stringPreferencesKey("overlay_accent_preset")
         private val KEY_OVERLAY_APP_ICON_ACCENT = booleanPreferencesKey("overlay_app_icon_accent")
         private val KEY_OVERLAY_HAPTICS = booleanPreferencesKey("overlay_haptics")

@@ -83,9 +83,34 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
     @Volatile
     private var lastKeyEventUptimeMs: Long = 0L
 
+    @Volatile
+    private var heldVolumeKeyCode: Int = 0
+
+    @Volatile
+    private var receivedNativeKeyRepeat: Boolean = false
+
+    private var syntheticRepeatCount: Int = 0
+
     private val autoDismissRunnable = Runnable {
-        if (!isUserDragging) {
+        if (!isUserDragging && heldVolumeKeyCode == 0) {
             hideOverlay()
+        }
+    }
+
+    private val volumeKeyRepeatRunnable = object : Runnable {
+        override fun run() {
+            val code = heldVolumeKeyCode
+            if (code == 0 || receivedNativeKeyRepeat) return
+            if (syntheticRepeatCount >= MAX_SYNTHETIC_REPEAT_STEPS ||
+                !app.mixerRepository.volumeKeyOverlayEnabled.value ||
+                !shouldInterceptNow()
+            ) {
+                stopVolumeKeyRepeat()
+                return
+            }
+            syntheticRepeatCount++
+            performVolumeKeyStep(isRaise = code == KeyEvent.KEYCODE_VOLUME_UP)
+            mainHandler.postDelayed(this, VOLUME_REPEAT_INTERVAL_MS)
         }
     }
 
@@ -204,6 +229,7 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
+        stopVolumeKeyRepeat()
         mainHandler.post { hideOverlay() }
     }
 
@@ -215,49 +241,77 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
         }
 
         if (!app.mixerRepository.volumeKeyOverlayEnabled.value) {
+            stopVolumeKeyRepeat()
             return false
         }
 
         if (!shouldInterceptNow()) {
+            stopVolumeKeyRepeat()
             return false
         }
 
-        val am = audioManager ?: return false
+        if (audioManager == null) return false
 
         if (event.action == KeyEvent.ACTION_DOWN) {
             val isRaise = keyCode == KeyEvent.KEYCODE_VOLUME_UP
-            lastKeyEventUptimeMs = SystemClock.uptimeMillis()
-
-            val handledByForegroundApp = tryAdjustForegroundApp(isRaise)
-            if (!handledByForegroundApp) {
-                val direction = if (isRaise) {
-                    AudioManager.ADJUST_RAISE
-                } else {
-                    AudioManager.ADJUST_LOWER
-                }
-                runCatching {
-                    am.adjustSuggestedStreamVolume(
-                        direction,
-                        AudioManager.USE_DEFAULT_STREAM_TYPE,
-                        0,
-                    )
-                }
-                app.mixerRepository.systemVolumeController.refresh()
-            }
-            app.mixerRepository.startEngine()
-
-            mainHandler.post {
-                showOrRefreshOverlay()
+            if (event.repeatCount == 0) {
+                stopVolumeKeyRepeat()
+                heldVolumeKeyCode = keyCode
+                performVolumeKeyStep(isRaise)
+                mainHandler.postDelayed(volumeKeyRepeatRunnable, VOLUME_REPEAT_INITIAL_DELAY_MS)
+            } else {
+                // Device/ROM delivers native key repeats — yield our synthetic timer so we never double-step
+                receivedNativeKeyRepeat = true
+                mainHandler.removeCallbacks(volumeKeyRepeatRunnable)
+                performVolumeKeyStep(isRaise)
             }
             return true
         }
 
         if (event.action == KeyEvent.ACTION_UP) {
             lastKeyEventUptimeMs = SystemClock.uptimeMillis()
+            if (heldVolumeKeyCode == keyCode || event.isCanceled) {
+                stopVolumeKeyRepeat()
+                scheduleAutoDismiss()
+            }
             return true
         }
 
         return false
+    }
+
+    private fun performVolumeKeyStep(isRaise: Boolean) {
+        val am = audioManager ?: return
+        lastKeyEventUptimeMs = SystemClock.uptimeMillis()
+
+        val handledByForegroundApp = tryAdjustForegroundApp(isRaise)
+        if (!handledByForegroundApp) {
+            val direction = if (isRaise) {
+                AudioManager.ADJUST_RAISE
+            } else {
+                AudioManager.ADJUST_LOWER
+            }
+            runCatching {
+                am.adjustSuggestedStreamVolume(
+                    direction,
+                    AudioManager.USE_DEFAULT_STREAM_TYPE,
+                    0,
+                )
+            }
+            app.mixerRepository.systemVolumeController.refresh()
+        }
+        app.mixerRepository.startEngine()
+
+        mainHandler.post {
+            showOrRefreshOverlay()
+        }
+    }
+
+    private fun stopVolumeKeyRepeat() {
+        heldVolumeKeyCode = 0
+        receivedNativeKeyRepeat = false
+        syntheticRepeatCount = 0
+        mainHandler.removeCallbacks(volumeKeyRepeatRunnable)
     }
 
     private fun tryAdjustForegroundApp(isRaise: Boolean): Boolean {
@@ -571,6 +625,7 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        stopVolumeKeyRepeat()
         unregisterVolumeFallbackReceiver()
         mainHandler.post { hideOverlay(immediate = true) }
         activeInstance = null
@@ -579,6 +634,7 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        stopVolumeKeyRepeat()
         unregisterVolumeFallbackReceiver()
         hideOverlay(immediate = true)
         activeInstance = null
@@ -590,6 +646,9 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
         private const val TAG = "VolumeKeyOverlaySvc"
         private const val EXIT_ANIM_DURATION_MS = 210L
         private const val INTERNAL_BROADCAST_GUARD_MS = 450L
+        private const val VOLUME_REPEAT_INITIAL_DELAY_MS = 360L
+        private const val VOLUME_REPEAT_INTERVAL_MS = 90L
+        private const val MAX_SYNTHETIC_REPEAT_STEPS = 45
         private const val FOREGROUND_VOLUME_STEP_PERCENT = 5
         private const val MAX_VISIBLE_PILLARS = 4
         private const val OPEN_MAIN_REQUEST_CODE = 10422

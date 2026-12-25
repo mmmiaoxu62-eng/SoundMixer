@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -64,6 +65,7 @@ class MixerRepository(
      */
     private val _liveVolumeOverrides = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val pendingPreviewJobs = ConcurrentHashMap<String, Job>()
+    private val pendingStepCommitJobs = ConcurrentHashMap<String, Job>()
     private val lastSentPreviewPercent = ConcurrentHashMap<String, Int>()
 
     val shizukuStatus: StateFlow<ShizukuStatus> = shizukuBridge.status
@@ -157,6 +159,24 @@ class MixerRepository(
         if (activeCustomSkinId.value == skinId) {
             preferencesStore.setActiveCustomSkinId(remaining.first().id)
         }
+    }
+
+    suspend fun renameCustomSkin(skinId: String, newName: String) {
+        val trimmed = newName.trim().take(16)
+        if (trimmed.isEmpty()) return
+        val updated = customSkins.value.map { skin ->
+            if (skin.id == skinId) skin.copy(name = trimmed) else skin
+        }
+        preferencesStore.setCustomSkins(updated)
+    }
+
+    suspend fun importCustomSkinFromRecipe(rawCode: String): CustomSliderSkin? {
+        val (name, config) = CustomSliderCodec.decodeRecipe(rawCode) ?: return null
+        val newId = "skin_${System.currentTimeMillis()}"
+        val created = CustomSliderSkin(id = newId, name = name, config = config)
+        preferencesStore.setCustomSkins(customSkins.value + created)
+        preferencesStore.setActiveCustomSkinId(newId)
+        return created
     }
 
     suspend fun setCustomSliderConfig(config: CustomSliderConfig) {
@@ -326,6 +346,10 @@ class MixerRepository(
 
     suspend fun setOverlayThemeMode(mode: OverlayThemeMode) {
         preferencesStore.setOverlayThemeMode(mode)
+    }
+
+    suspend fun setAppThemeMode(mode: AppThemeMode) {
+        preferencesStore.setAppThemeMode(mode)
     }
 
     suspend fun setOverlayAccentPreset(preset: OverlayAccentPreset) {
@@ -607,13 +631,24 @@ class MixerRepository(
 
     /**
      * Adjusts an app's volume by a relative delta (e.g., +5% / -5%) for fine-tuning or
-     * foreground-app hardware volume-key mode.
+     * long-press foreground-app hardware volume-key mode.
+     * Advances live override synchronously so rapid 90ms key repeats never drop steps,
+     * sends Shizuku gain immediately, and debounces DataStore disk persistence.
      */
     fun stepAppVolume(packageName: String, uid: Int, deltaPercent: Int) {
-        val current = effectiveRules.value[packageName]
-        val basePercent = if (current?.isMuted == true) 0 else (current?.normalizedVolumePercent ?: 100)
+        val livePercent = _liveVolumeOverrides.value[packageName]
+        val basePercent = if (livePercent != null) {
+            livePercent
+        } else {
+            val stored = storedRules.value[packageName]
+            if (stored?.isMuted == true) 0 else (stored?.normalizedVolumePercent ?: 100)
+        }
         val nextPercent = (basePercent + deltaPercent).coerceIn(0, 100)
-        scope.launch {
+        previewAppVolume(packageName, uid, nextPercent)
+        pendingStepCommitJobs.remove(packageName)?.cancel()
+        pendingStepCommitJobs[packageName] = scope.launch {
+            delay(STEP_COMMIT_DEBOUNCE_MS)
+            pendingStepCommitJobs.remove(packageName)
             commitAppVolume(packageName, uid, nextPercent)
         }
     }
@@ -706,6 +741,8 @@ class MixerRepository(
     suspend fun resetAll(): ResetResult {
         pendingPreviewJobs.values.forEach { it.cancel() }
         pendingPreviewJobs.clear()
+        pendingStepCommitJobs.values.forEach { it.cancel() }
+        pendingStepCommitJobs.clear()
         lastSentPreviewPercent.clear()
         _liveVolumeOverrides.value = emptyMap()
 
@@ -735,6 +772,7 @@ class MixerRepository(
 
     private fun cancelPreviewFor(packageName: String) {
         pendingPreviewJobs.remove(packageName)?.cancel()
+        pendingStepCommitJobs.remove(packageName)?.cancel()
         lastSentPreviewPercent.remove(packageName)
     }
 
@@ -799,5 +837,6 @@ class MixerRepository(
 
     companion object {
         private const val UNMUTE_FALLBACK_PERCENT = 50
+        private const val STEP_COMMIT_DEBOUNCE_MS = 220L
     }
 }

@@ -52,11 +52,12 @@ private val FallbackDarkColorScheme = darkColorScheme(
 @Composable
 fun SoundMixerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    pureBlack: Boolean = false,
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val colorScheme = when {
+    val baseScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             runCatching {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -66,6 +67,21 @@ fun SoundMixerTheme(
         }
         darkTheme -> FallbackDarkColorScheme
         else -> FallbackLightColorScheme
+    }
+
+    val colorScheme = if (darkTheme && pureBlack) {
+        baseScheme.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceDim = Color.Black,
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = Color(0xFF0B0D12),
+            surfaceContainer = Color(0xFF11141C),
+            surfaceContainerHigh = Color(0xFF181C26),
+            surfaceContainerHighest = Color(0xFF202533),
+        )
+    } else {
+        baseScheme
     }
 
     MaterialTheme(

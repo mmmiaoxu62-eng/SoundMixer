@@ -37,6 +37,7 @@ import com.soundmixer.app.ui.components.LibraryAppRow
 fun AppLibraryTab(
     uiState: MixerUiState,
     loadIcon: suspend (String) -> Drawable?,
+    loadAccentColor: suspend (String) -> Int?,
     onSearchQueryChanged: (String) -> Unit,
     onToggleOnlyCustomized: () -> Unit,
     onToggleShowSystemApps: () -> Unit,
@@ -143,7 +144,9 @@ fun AppLibraryTab(
                             item = app,
                             shizukuReady = uiState.shizukuStatus.isReady,
                             customSkins = uiState.customSkins,
+                            overlayAppearance = uiState.overlayAppearance,
                             loadIcon = loadIcon,
+                            loadAccentColor = loadAccentColor,
                             onPreviewVolume = { percent ->
                                 onPreviewAppVolume(app.packageName, app.uid, percent)
                             },
@@ -162,6 +165,7 @@ fun AppLibraryTab(
                             },
                             onOpenCustomStudio = onOpenCustomStudio,
                             onResetApp = { onResetSingleApp(app.packageName, app.uid) },
+                            modifier = Modifier.animateItem(),
                         )
                     }
 

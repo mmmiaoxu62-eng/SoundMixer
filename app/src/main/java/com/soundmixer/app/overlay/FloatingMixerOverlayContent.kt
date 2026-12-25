@@ -39,16 +39,22 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeMute
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,8 +76,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -97,6 +108,8 @@ import com.soundmixer.app.data.OverlayAccentPreset
 import com.soundmixer.app.data.OverlayEdgeSide
 import com.soundmixer.app.data.OverlaySliderStyle
 import com.soundmixer.app.data.ResolvedAppSliderStyle
+import com.soundmixer.app.data.SceneIconKey
+import com.soundmixer.app.data.VolumeScene
 import com.soundmixer.app.ui.ActiveAppMixerItem
 import com.soundmixer.app.ui.components.AppIconImage
 import kotlinx.coroutines.delay
@@ -133,6 +146,7 @@ fun FloatingMixerOverlayContent(
     val appearance by repository.overlayAppearance.collectAsState()
     val customSkins by repository.customSkins.collectAsState()
     val activeCustomSkinId by repository.activeCustomSkinId.collectAsState()
+    val customScenes by repository.customScenes.collectAsState()
     val foregroundAppPriority by repository.volumeKeyForegroundApp.collectAsState()
     val overlayVisible by overlayVisibleFlow.collectAsState()
     val scope = rememberCoroutineScope()
@@ -205,6 +219,7 @@ fun FloatingMixerOverlayContent(
     }
 
     var isExpanded by remember(initialExpanded) { mutableStateOf(initialExpanded) }
+    var showScenesStrip by remember { mutableStateOf(false) }
     var singleMediaBubbleVisible by remember { mutableStateOf(false) }
     var singleMediaPercent by remember { mutableIntStateOf(0) }
     var singleMediaMuted by remember { mutableStateOf(false) }
@@ -291,11 +306,14 @@ fun FloatingMixerOverlayContent(
     }
 
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val isLandscapeCompact = screenHeightDp < 440
     val barHeight: Dp = when {
-        screenHeightDp < 440 -> 124.dp
+        isLandscapeCompact -> 116.dp
         appearance.style.embedsBottomIcon -> 178.dp
         else -> 162.dp
     }
+    val verticalGap = if (isLandscapeCompact) 6.dp else 10.dp
+    val pillarSpacing = if (isLandscapeCompact) 8.dp else 10.dp
 
     val darkTheme = resolveOverlayDarkTheme(appearance.themeMode)
     val useCustomAccent = appearance.accentPreset != OverlayAccentPreset.WALLPAPER
@@ -321,9 +339,33 @@ fun FloatingMixerOverlayContent(
     )
 
     val horizontalEdgePadding = if (isRightSide) {
-        Modifier.padding(end = 10.dp, start = 8.dp, top = 10.dp, bottom = 10.dp)
+        Modifier.padding(
+            end = if (isLandscapeCompact) 6.dp else 10.dp,
+            start = if (isLandscapeCompact) 6.dp else 8.dp,
+            top = verticalGap,
+            bottom = verticalGap,
+        )
     } else {
-        Modifier.padding(start = 10.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)
+        Modifier.padding(
+            start = if (isLandscapeCompact) 6.dp else 10.dp,
+            end = if (isLandscapeCompact) 6.dp else 8.dp,
+            top = verticalGap,
+            bottom = verticalGap,
+        )
+    }
+
+    val pillarScrollState = rememberScrollState()
+    val builtInScenes = VolumeScene.builtInScenes(
+        stealthName = stringResource(R.string.scene_builtin_stealth),
+        nightName = stringResource(R.string.scene_builtin_night),
+        restoreName = stringResource(R.string.scene_builtin_restore),
+    )
+    val allOverlayScenes = remember(customScenes, builtInScenes) { customScenes + builtInScenes }
+
+    LaunchedEffect(totalPillars) {
+        if (totalPillars == 1) {
+            showScenesStrip = false
+        }
     }
 
     Column(
@@ -373,16 +415,45 @@ fun FloatingMixerOverlayContent(
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(verticalGap))
         }
 
-        // Side-by-side floating vertical pillars with staggered entrance on expansion
+        // Side-by-side floating vertical pillars with staggered entrance + GPU scroll edge fade
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(pillarSpacing, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.Top,
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val fadePx = 18.dp.toPx().coerceAtMost(size.width * 0.25f)
+                    if (pillarScrollState.canScrollBackward && fadePx > 1f) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(Color.Transparent, Color.Black),
+                                startX = 0f,
+                                endX = fadePx,
+                            ),
+                            topLeft = Offset.Zero,
+                            size = Size(fadePx, size.height),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                    if (pillarScrollState.canScrollForward && fadePx > 1f) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(Color.Black, Color.Transparent),
+                                startX = size.width - fadePx,
+                                endX = size.width,
+                            ),
+                            topLeft = Offset(size.width - fadePx, 0f),
+                            size = Size(fadePx, size.height),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                }
+                .horizontalScroll(pillarScrollState),
         ) {
             if (mediaStream != null) {
                 SystemStreamVerticalPillar(
@@ -503,7 +574,57 @@ fun FloatingMixerOverlayContent(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(verticalGap))
+
+        // Optional floating one-tap scene strip toggled from the expanded control pill
+        AnimatedVisibility(
+            visible = showScenesStrip && totalPillars > 1,
+            enter = fadeIn(tween(150)) + slideInVertically(tween(160)) { it / 2 },
+            exit = fadeOut(tween(120)),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+                allOverlayScenes.forEach { scene ->
+                    Surface(
+                        onClick = {
+                            onUserInteraction()
+                            showScenesStrip = false
+                            scope.launch { repository.applyScene(scene) }
+                        },
+                        shape = CircleShape,
+                        color = floatingPillBg,
+                        shadowElevation = 4.dp,
+                        border = floatingPillBorder,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        ) {
+                            Icon(
+                                imageVector = overlaySceneIcon(scene.iconKey),
+                                contentDescription = null,
+                                tint = globalPrimary,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = scene.name,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         // Bottom floating controls: minimalist `...` circle when single-pillar, compact pill bar when expanded
         if (totalPillars == 1) {
@@ -530,7 +651,7 @@ fun FloatingMixerOverlayContent(
                 border = floatingPillBorder,
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                 ) {
@@ -542,6 +663,24 @@ fun FloatingMixerOverlayContent(
                         modifier = Modifier.size(32.dp),
                     ) {
                         RingerModeIcon(ringerMode = ringerMode)
+                    }
+                    IconButton(
+                        onClick = {
+                            onUserInteraction()
+                            showScenesStrip = !showScenesStrip
+                        },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = stringResource(R.string.overlay_quick_scenes),
+                            tint = if (showScenesStrip) {
+                                globalPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                     IconButton(
                         onClick = {
@@ -1076,7 +1215,7 @@ private fun AppVerticalPillar(
     val customThumbDrawing = if (canReuseGlobalBitmaps) globalCustomThumbDrawing else ownThumbDrawing
 
     val barHeight: Dp = when {
-        screenHeightDp < 440 -> 124.dp
+        screenHeightDp < 440 -> 116.dp
         style.embedsBottomIcon -> 178.dp
         else -> 162.dp
     }
@@ -1279,6 +1418,15 @@ private fun overlayStreamLabelRes(stream: SystemAudioStream): Int = when (stream
     SystemAudioStream.RING -> R.string.stream_ring
     SystemAudioStream.ALARM -> R.string.stream_alarm
     SystemAudioStream.VOICE_CALL -> R.string.stream_voice_call
+}
+
+private fun overlaySceneIcon(key: SceneIconKey): ImageVector = when (key) {
+    SceneIconKey.TUNE -> Icons.Rounded.Tune
+    SceneIconKey.GAME -> Icons.Rounded.SportsEsports
+    SceneIconKey.MUSIC -> Icons.Rounded.Headphones
+    SceneIconKey.BEDTIME -> Icons.Rounded.Bedtime
+    SceneIconKey.MUTE -> Icons.AutoMirrored.Rounded.VolumeOff
+    SceneIconKey.WORK -> Icons.Rounded.WorkOutline
 }
 
 internal const val PILLAR_WIDTH_DP = 60

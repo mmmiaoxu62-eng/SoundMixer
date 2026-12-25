@@ -42,6 +42,11 @@ class OverlayAppearanceConfigTest {
         }
         assertEquals(OverlayThemeMode.SYSTEM, OverlayThemeMode.fromKey("invalid"))
 
+        AppThemeMode.entries.forEach { mode ->
+            assertEquals(mode, AppThemeMode.fromKey(mode.storageKey))
+        }
+        assertEquals(AppThemeMode.SYSTEM, AppThemeMode.fromKey("invalid"))
+
         OverlayAccentPreset.entries.forEach { preset ->
             assertEquals(preset, OverlayAccentPreset.fromKey(preset.storageKey))
         }

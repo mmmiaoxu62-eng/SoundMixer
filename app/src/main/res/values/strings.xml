@@ -32,8 +32,12 @@
     <string name="snackbar_custom_photo_imported">已导入照片并应用到自定义滑块</string>
     <string name="snackbar_custom_photo_failed">导入照片失败，请换一张图片重试</string>
     <string name="snackbar_custom_drawing_saved">手绘图案已保存到自定义滑块</string>
+    <string name="snackbar_recipe_copied">滑块配方码已复制，可直接发给好友导入</string>
+    <string name="snackbar_recipe_imported">已导入并切换到方案「%1$s」</string>
+    <string name="snackbar_recipe_invalid">配方码格式无效，请检查是否完整复制</string>
 
     <!-- Shizuku status banner -->
+    <string name="shizuku_pill_ready">已就绪</string>
     <string name="shizuku_status_connected">Shizuku 已连接（UID %1$d）</string>
     <string name="shizuku_status_connecting">正在连接 Shizuku 音频引擎…</string>
     <string name="shizuku_status_permission_needed">需要 Shizuku 授权才能调节各应用音量</string>
@@ -110,6 +114,7 @@
     <string name="overlay_cycle_ringer_mode">切换响铃/震动/静音</string>
     <string name="overlay_expand_streams">展开全部系统音量（铃声/闹钟/通话）</string>
     <string name="overlay_collapse_streams">收起额外系统音量</string>
+    <string name="overlay_quick_scenes">快捷场景切换</string>
     <string name="overlay_shizuku_not_ready">Shizuku 未就绪，请点底部齿轮打开音衡授权</string>
     <string name="overlay_no_active_apps">当前无应用正在发声，系统音量仍可正常调节</string>
 
@@ -124,9 +129,11 @@
     <string name="action_preview_mute">静音预览</string>
     <string name="action_preview_unmute">恢复预览</string>
     <string name="label_overlay_theme_mode">侧边栏外观</string>
+    <string name="label_app_theme_mode">主界面外观</string>
     <string name="theme_mode_system">跟随系统</string>
-    <string name="theme_mode_dark">始终深色</string>
-    <string name="theme_mode_light">始终浅色</string>
+    <string name="theme_mode_dark">深色</string>
+    <string name="theme_mode_amoled">纯黑 OLED</string>
+    <string name="theme_mode_light">浅色</string>
     <string name="label_overlay_accent_palette">强调色</string>
     <string name="accent_wallpaper">跟随壁纸</string>
     <string name="style_custom">自定义工坊</string>
@@ -309,6 +316,17 @@
     <string name="style_follow_global">跟随全局设置</string>
     <string name="section_my_custom_skins">我的自定义方案</string>
     <string name="section_builtin_slider_styles">内置 13 套预设风格</string>
+    <string name="action_rename_skin">改名</string>
+    <string name="custom_rename_skin_title">重命名自定义方案</string>
+    <string name="action_share_recipe">分享配方码</string>
+    <string name="action_import_recipe">导入配方</string>
+    <string name="custom_import_recipe_title">导入好友分享的滑块配方</string>
+    <string name="custom_import_recipe_desc">粘贴以 SM2: 开头的配方码，将自动复刻形状、配色、推杆与液面质感（不含私人照片）。</string>
+    <string name="battery_warning_inline">电池策略未放行，后台可能被杀导致音量键失效</string>
+    <string name="action_fix_battery">去放行</string>
+    <string name="label_battery_whitelist">后台电池策略自检</string>
+    <string name="desc_battery_whitelist_ok">已设为不受限制，切后台音量键稳定可用</string>
+    <string name="desc_battery_whitelist_warn">当前受系统省电限制，建议设为「无限制」防止切到其他应用时侧边栏失效</string>
 
     <string name="side_left">靠左侧</string>
     <string name="side_right">靠右侧</string>

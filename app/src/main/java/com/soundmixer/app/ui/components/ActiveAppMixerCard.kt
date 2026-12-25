@@ -28,7 +28,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -38,18 +37,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.soundmixer.app.R
 import com.soundmixer.app.audio.AudioPlaybackReflect
 import com.soundmixer.app.data.CustomSliderSkin
+import com.soundmixer.app.data.OverlayAppearanceConfig
 import com.soundmixer.app.ui.ActiveAppMixerItem
 import kotlin.math.roundToInt
 
@@ -59,7 +61,9 @@ fun ActiveAppMixerCard(
     item: ActiveAppMixerItem,
     controlsEnabled: Boolean,
     customSkins: List<CustomSliderSkin>,
+    overlayAppearance: OverlayAppearanceConfig,
     loadIcon: suspend (String) -> Drawable?,
+    loadAccentColor: suspend (String) -> Int?,
     onPreviewVolume: (Int) -> Unit,
     onCommitVolume: (Int) -> Unit,
     onToggleMute: () -> Unit,
@@ -75,11 +79,21 @@ fun ActiveAppMixerCard(
     var isDragging by remember(item.packageName) { mutableStateOf(false) }
     var sliderPos by remember(item.packageName) { mutableFloatStateOf(item.volumePercent.toFloat()) }
 
+    val extractedIconArgb by produceState<Int?>(
+        initialValue = null,
+        item.packageName,
+        overlayAppearance.useAppIconAccent,
+    ) {
+        value = if (overlayAppearance.useAppIconAccent) loadAccentColor(item.packageName) else null
+    }
+    val sliderAccent = extractedIconArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
+
     if (showStylePicker) {
         AppSliderStylePickerDialog(
             appLabel = item.label,
             currentStyleRef = item.sliderStyleRef,
             customSkins = customSkins,
+            overlayAppearance = overlayAppearance,
             onSelectStyleRef = onSetSliderStyleRef,
             onOpenCustomStudio = onOpenCustomStudio,
             onDismiss = { showStylePicker = false },
@@ -221,9 +235,15 @@ fun ActiveAppMixerCard(
                         ),
                     )
                 }
-                Spacer(Modifier.width(8.dp))
-                Slider(
+                Spacer(Modifier.width(10.dp))
+                PillHorizontalSlider(
                     value = if (item.isMuted) 0f else sliderPos,
+                    valueRange = 0f..100f,
+                    enabled = controlsEnabled,
+                    isMuted = item.isMuted,
+                    accentColor = sliderAccent,
+                    enableHaptics = overlayAppearance.enableHaptics,
+                    height = 34.dp,
                     onValueChange = { value ->
                         isDragging = true
                         sliderPos = value
@@ -233,21 +253,22 @@ fun ActiveAppMixerCard(
                         isDragging = false
                         onCommitVolume(sliderPos.roundToInt())
                     },
-                    valueRange = 0f..100f,
-                    enabled = controlsEnabled,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(10.dp))
                 Text(
                     text = if (item.isMuted) "0%" else "${sliderPos.roundToInt()}%",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontFeatureSettings = "tnum",
+                        fontWeight = FontWeight.SemiBold,
+                    ),
                     color = if (item.isMuted) {
                         MaterialTheme.colorScheme.error
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
                     textAlign = TextAlign.End,
-                    modifier = Modifier.width(44.dp),
+                    modifier = Modifier.width(42.dp),
                 )
             }
 

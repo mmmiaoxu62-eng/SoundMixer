@@ -40,11 +40,14 @@ import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -92,7 +95,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -100,6 +105,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.soundmixer.app.R
 import com.soundmixer.app.data.CustomFillSurface
 import com.soundmixer.app.data.CustomImageMode
+import com.soundmixer.app.data.CustomSliderCodec
 import com.soundmixer.app.data.CustomSliderConfig
 import com.soundmixer.app.data.CustomSliderIndicator
 import com.soundmixer.app.data.CustomSliderShape
@@ -180,6 +186,9 @@ fun CustomSliderStudioDialog(
     enableHaptics: Boolean,
     onSelectSkin: (skinId: String) -> Unit,
     onCreateNewSkin: (name: String, copyFromActive: Boolean) -> Unit,
+    onRenameSkin: (skinId: String, newName: String) -> Unit,
+    onImportRecipeCode: (rawCode: String) -> Unit,
+    onRecipeCopied: () -> Unit,
     onDeleteSkin: (skinId: String) -> Unit,
     onUpdateConfig: (CustomSliderConfig) -> Unit,
     onImportPhotoUri: (Uri) -> Unit,
@@ -199,6 +208,13 @@ fun CustomSliderStudioDialog(
     var activeSection by remember { mutableStateOf(StudioSection.SHAPE) }
     var demoFraction by remember { mutableFloatStateOf(0.68f) }
     var showNewSkinDialog by remember { mutableStateOf(false) }
+    var showRenameSkinDialog by remember { mutableStateOf(false) }
+    var showImportRecipeDialog by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+
+    // Lifted draft strokes survive Studio tab switches so unsaved drawings are never lost
+    val draftBodyStrokes = remember(activeSkin.id) { mutableStateListOf<DrawingStroke>() }
+    val draftThumbStrokes = remember(activeSkin.id) { mutableStateListOf<DrawingStroke>() }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -219,6 +235,27 @@ fun CustomSliderStudioDialog(
                 onCreateNewSkin(name, copyFromActive)
             },
             onDismiss = { showNewSkinDialog = false },
+        )
+    }
+
+    if (showRenameSkinDialog) {
+        RenameSkinDialog(
+            initialName = activeSkin.name,
+            onConfirm = { newName ->
+                showRenameSkinDialog = false
+                onRenameSkin(activeSkin.id, newName)
+            },
+            onDismiss = { showRenameSkinDialog = false },
+        )
+    }
+
+    if (showImportRecipeDialog) {
+        ImportRecipeDialog(
+            onImport = { code ->
+                showImportRecipeDialog = false
+                onImportRecipeCode(code)
+            },
+            onDismiss = { showImportRecipeDialog = false },
         )
     }
 
@@ -243,6 +280,24 @@ fun CustomSliderStudioDialog(
                         }
                     },
                     actions = {
+                        IconButton(
+                            onClick = {
+                                val recipe = CustomSliderCodec.encodeRecipe(activeSkin.name, config)
+                                clipboard.setText(AnnotatedString(recipe))
+                                onRecipeCopied()
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = stringResource(R.string.action_share_recipe),
+                            )
+                        }
+                        IconButton(onClick = { showImportRecipeDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentPaste,
+                                contentDescription = stringResource(R.string.action_import_recipe),
+                            )
+                        }
                         IconButton(onClick = onResetCustomConfig) {
                             Icon(
                                 imageVector = Icons.Rounded.RestartAlt,
@@ -298,6 +353,22 @@ fun CustomSliderStudioDialog(
                             } else {
                                 null
                             },
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = { showRenameSkinDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = stringResource(R.string.action_rename_skin),
+                            style = MaterialTheme.typography.labelMedium,
                         )
                     }
                     FilledTonalButton(
@@ -373,6 +444,7 @@ fun CustomSliderStudioDialog(
                         config = config,
                         hasThumbPhoto = customThumbPhoto != null,
                         savedThumbDrawing = customThumbDrawing,
+                        draftThumbStrokes = draftThumbStrokes,
                         onUpdateConfig = onUpdateConfig,
                         onPickThumbPhoto = {
                             thumbPhotoPickerLauncher.launch(
@@ -417,6 +489,7 @@ fun CustomSliderStudioDialog(
                         config = config,
                         customPhoto = customPhoto,
                         savedDrawing = customDrawing,
+                        draftStrokes = draftBodyStrokes,
                         onUpdateConfig = onUpdateConfig,
                         onSaveDrawing = onSaveDrawing,
                         onClearDrawing = onClearDrawing,
@@ -473,6 +546,85 @@ private fun NewSkinDialog(
                 onClick = { onConfirm(skinName.trim(), copyActive) },
             ) {
                 Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun RenameSkinDialog(
+    initialName: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember(initialName) { mutableStateOf(initialName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.custom_rename_skin_title)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { if (it.length <= 16) name = it },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.trim().isNotEmpty(),
+                onClick = { onConfirm(name.trim()) },
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun ImportRecipeDialog(
+    onImport: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var rawCode by remember { mutableStateOf("") }
+    val previewValid = CustomSliderCodec.decodeRecipe(rawCode) != null
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.custom_import_recipe_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.custom_import_recipe_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = rawCode,
+                    onValueChange = { rawCode = it },
+                    placeholder = { Text("SM2:eyJ...") },
+                    minLines = 2,
+                    maxLines = 4,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = previewValid,
+                onClick = { onImport(rawCode.trim()) },
+            ) {
+                Text(stringResource(R.string.action_import_recipe))
             }
         },
         dismissButton = {
@@ -753,6 +905,7 @@ private fun ThumbEditorSection(
     config: CustomSliderConfig,
     hasThumbPhoto: Boolean,
     savedThumbDrawing: ImageBitmap?,
+    draftThumbStrokes: MutableList<DrawingStroke>,
     onUpdateConfig: (CustomSliderConfig) -> Unit,
     onPickThumbPhoto: () -> Unit,
     onClearThumbPhoto: () -> Unit,
@@ -848,6 +1001,7 @@ private fun ThumbEditorSection(
             ThumbMiniDrawingPad(
                 savedThumbDrawing = savedThumbDrawing,
                 thumbDrawingVersion = config.thumbDrawingVersion,
+                strokes = draftThumbStrokes,
                 onSaveThumbDrawing = onSaveThumbDrawing,
                 onClearThumbDrawing = onClearThumbDrawing,
             )
@@ -860,10 +1014,10 @@ private fun ThumbEditorSection(
 private fun ThumbMiniDrawingPad(
     savedThumbDrawing: ImageBitmap?,
     thumbDrawingVersion: Long,
+    strokes: MutableList<DrawingStroke>,
     onSaveThumbDrawing: (strokes: List<DrawingStroke>, keepExistingBase: Boolean) -> Unit,
     onClearThumbDrawing: () -> Unit,
 ) {
-    val strokes = remember { mutableStateListOf<DrawingStroke>() }
     var activeStroke by remember { mutableStateOf<DrawingStroke?>(null) }
     var keepBase by remember(thumbDrawingVersion) { mutableStateOf(savedThumbDrawing != null) }
     var brushColor by remember { mutableLongStateOf(0xFFFF7AA2L) }
@@ -1343,12 +1497,13 @@ private fun DrawingEditorSection(
     config: CustomSliderConfig,
     customPhoto: ImageBitmap?,
     savedDrawing: ImageBitmap?,
+    draftStrokes: MutableList<DrawingStroke>,
     onUpdateConfig: (CustomSliderConfig) -> Unit,
     onSaveDrawing: (strokes: List<DrawingStroke>, keepExistingBase: Boolean) -> Unit,
     onClearDrawing: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val strokes = remember { mutableStateListOf<DrawingStroke>() }
+    val strokes = draftStrokes
     var activeStroke by remember { mutableStateOf<DrawingStroke?>(null) }
     var keepBaseDrawing by remember(config.drawingVersion) { mutableStateOf(savedDrawing != null) }
     var selectedColorArgb by remember { mutableLongStateOf(0xFFFFFFFFL) }
