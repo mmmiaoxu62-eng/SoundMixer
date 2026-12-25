@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 class MixerViewModel(
@@ -59,6 +61,8 @@ class MixerViewModel(
         val showGuideSheet: Boolean = false,
         val showCustomStudio: Boolean = false,
         val isAccessibilityEnabledInSettings: Boolean = false,
+        val isAutoEnablingAccessibility: Boolean = false,
+        val hasWriteSecureSettings: Boolean = false,
     )
 
     private val controls = MutableStateFlow(UiControlState())
@@ -67,6 +71,8 @@ class MixerViewModel(
     val events: SharedFlow<MixerUiEvent> = _events.asSharedFlow()
 
     private var downloadJob: Job? = null
+    private var autoRestoreJob: Job? = null
+    private var lastAutoRestoreAttemptMs: Long = 0L
 
     init {
         maybeAutoCheckUpdates()
@@ -211,6 +217,8 @@ class MixerViewModel(
             showCustomStudio = ctrl.showCustomStudio,
             isAccessibilityRunning = aux.accessibilityRunning,
             isAccessibilityEnabledInSettings = aux.accessibilityRunning || ctrl.isAccessibilityEnabledInSettings,
+            isAutoEnablingAccessibility = ctrl.isAutoEnablingAccessibility,
+            hasWriteSecureSettings = ctrl.hasWriteSecureSettings,
             isVolumeKeyOverlayEnabled = aux.volumeKeyOverlayEnabled,
             isVolumeKeyForegroundApp = aux.volumeKeyForegroundApp,
             overlayAppearance = aux.overlayAppearance,
@@ -519,10 +527,110 @@ class MixerViewModel(
 
     fun onRefreshAccessibilityStatus(context: Context) {
         val enabled = VolumeKeyAccessibilityService.isEnabledInSettings(context)
-        controls.update { it.copy(isAccessibilityEnabledInSettings = enabled) }
+        val hasSecure = repository.hasWriteSecureSettings()
+        controls.update {
+            it.copy(
+                isAccessibilityEnabledInSettings = enabled,
+                hasWriteSecureSettings = hasSecure,
+            )
+        }
+    }
+
+    /**
+     * Called when MainActivity enters foreground. Refreshes accessibility state and, if the user
+     * wants the floating mixer sidebar ON (volumeKeyOverlayEnabled == true) but the OEM ROM killed
+     * or stalled the AccessibilityService in background, automatically revives it seamlessly.
+     */
+    fun onAppForegrounded(context: Context) {
+        onRefreshAccessibilityStatus(context)
+        maybeAutoRestoreAccessibility(context.applicationContext)
+    }
+
+    private fun maybeAutoRestoreAccessibility(appContext: Context) {
+        if (VolumeKeyAccessibilityService.isRunning.value) return
+        if (autoRestoreJob?.isActive == true) return
+        val now = SystemClock.elapsedRealtime()
+        if (lastAutoRestoreAttemptMs > 0L && now - lastAutoRestoreAttemptMs < AUTO_RESTORE_COOLDOWN_MS) {
+            return
+        }
+
+        autoRestoreJob = viewModelScope.launch {
+            val wanted = repository.isVolumeKeyOverlayEnabledPersisted()
+            if (!wanted) return@launch
+
+            // Give Android a brief window to bind the service naturally on process start
+            delay(250L)
+            if (VolumeKeyAccessibilityService.isRunning.value) return@launch
+
+            val canAutoNow = repository.hasWriteSecureSettings() || repository.shizukuStatus.value.isReady
+            if (!canAutoNow) {
+                withTimeoutOrNull(2_500L) {
+                    repository.shizukuStatus.first { it.isReady }
+                }
+            }
+
+            if (VolumeKeyAccessibilityService.isRunning.value) return@launch
+            if (!repository.isVolumeKeyOverlayEnabledPersisted()) return@launch
+            if (!repository.hasWriteSecureSettings() && !repository.shizukuStatus.value.isReady) {
+                return@launch
+            }
+
+            lastAutoRestoreAttemptMs = SystemClock.elapsedRealtime()
+            controls.update { it.copy(isAutoEnablingAccessibility = true) }
+            try {
+                val component = ComponentName(appContext, VolumeKeyAccessibilityService::class.java)
+                val alreadyListed = VolumeKeyAccessibilityService.isEnabledInSettings(appContext)
+                val ok = repository.enableAccessibilityViaShizuku(
+                    serviceComponent = component,
+                    restartIfAlreadyListed = alreadyListed,
+                )
+                if (ok) {
+                    waitForAccessibilityServiceBind()
+                    onRefreshAccessibilityStatus(appContext)
+                    if (VolumeKeyAccessibilityService.isRunning.value) {
+                        _events.tryEmit(MixerUiEvent.AccessibilityAutoRestored)
+                    }
+                } else {
+                    onRefreshAccessibilityStatus(appContext)
+                }
+            } finally {
+                controls.update { it.copy(isAutoEnablingAccessibility = false) }
+            }
+        }
+    }
+
+    /**
+     * Unified master switch (used on the Home tab):
+     * - Turning OFF immediately yields volume keys back to Android and remembers the user's choice.
+     * - Turning ON remembers ON, and if the AccessibilityService is stopped/killed, auto-revives
+     *   it via WRITE_SECURE_SETTINGS / Shizuku (or opens Accessibility Settings as fallback).
+     */
+    fun onToggleSidebarMasterSwitch(context: Context, enabled: Boolean) {
+        if (!enabled) {
+            autoRestoreJob?.cancel()
+            autoRestoreJob = null
+            controls.update { it.copy(isAutoEnablingAccessibility = false) }
+            VolumeKeyAccessibilityService.hideOverlayIfVisible()
+            viewModelScope.launch {
+                repository.setVolumeKeyOverlayEnabled(false)
+            }
+            return
+        }
+
+        if (VolumeKeyAccessibilityService.isRunning.value) {
+            viewModelScope.launch {
+                repository.setVolumeKeyOverlayEnabled(true)
+            }
+            return
+        }
+
+        enableAccessibilityNow(context, openSettingsOnFailure = true)
     }
 
     fun onToggleVolumeKeyOverlay(enabled: Boolean) {
+        if (!enabled) {
+            VolumeKeyAccessibilityService.hideOverlayIfVisible()
+        }
         viewModelScope.launch {
             repository.setVolumeKeyOverlayEnabled(enabled)
         }
@@ -713,21 +821,48 @@ class MixerViewModel(
         repository.loadCustomThumbDrawingBitmap(skinId, version)
 
     fun onAutoEnableAccessibility(context: Context) {
-        viewModelScope.launch {
-            val component = ComponentName(context, VolumeKeyAccessibilityService::class.java)
-            val alreadyListed = VolumeKeyAccessibilityService.isEnabledInSettings(context)
-            val ok = repository.enableAccessibilityViaShizuku(
-                serviceComponent = component,
-                restartIfAlreadyListed = alreadyListed,
-            )
-            if (ok) {
-                delay(350L)
-                onRefreshAccessibilityStatus(context)
-                _events.tryEmit(MixerUiEvent.AccessibilityAutoEnabled)
-            } else {
-                _events.tryEmit(MixerUiEvent.AccessibilityAutoEnableFallback)
-                VolumeKeyAccessibilityService.openAccessibilitySettings(context)
+        enableAccessibilityNow(context, openSettingsOnFailure = true)
+    }
+
+    private fun enableAccessibilityNow(
+        context: Context,
+        openSettingsOnFailure: Boolean,
+    ) {
+        autoRestoreJob?.cancel()
+        autoRestoreJob = null
+        val appContext = context.applicationContext
+        lastAutoRestoreAttemptMs = SystemClock.elapsedRealtime()
+        autoRestoreJob = viewModelScope.launch {
+            repository.setVolumeKeyOverlayEnabled(true)
+            controls.update { it.copy(isAutoEnablingAccessibility = true) }
+            try {
+                val component = ComponentName(appContext, VolumeKeyAccessibilityService::class.java)
+                val alreadyListed = VolumeKeyAccessibilityService.isEnabledInSettings(appContext)
+                val ok = repository.enableAccessibilityViaShizuku(
+                    serviceComponent = component,
+                    restartIfAlreadyListed = alreadyListed,
+                )
+                if (ok) {
+                    waitForAccessibilityServiceBind()
+                    onRefreshAccessibilityStatus(appContext)
+                    _events.tryEmit(MixerUiEvent.AccessibilityAutoEnabled)
+                } else {
+                    onRefreshAccessibilityStatus(appContext)
+                    if (openSettingsOnFailure) {
+                        _events.tryEmit(MixerUiEvent.AccessibilityAutoEnableFallback)
+                        VolumeKeyAccessibilityService.openAccessibilitySettings(context)
+                    }
+                }
+            } finally {
+                controls.update { it.copy(isAutoEnablingAccessibility = false) }
             }
+        }
+    }
+
+    private suspend fun waitForAccessibilityServiceBind() {
+        repeat(10) {
+            if (VolumeKeyAccessibilityService.isRunning.value) return
+            delay(90L)
         }
     }
 
@@ -818,5 +953,6 @@ class MixerViewModel(
 
     companion object {
         private const val AUTO_CHECK_INTERVAL_MS = 12L * 60L * 60L * 1_000L
+        private const val AUTO_RESTORE_COOLDOWN_MS = 8_000L
     }
 }

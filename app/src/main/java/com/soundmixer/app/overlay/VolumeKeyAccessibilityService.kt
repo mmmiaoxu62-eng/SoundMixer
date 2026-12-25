@@ -625,6 +625,11 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
             svc.mainHandler.post { svc.refreshOverlayPositionIfVisible() }
         }
 
+        fun hideOverlayIfVisible() {
+            val svc = activeInstance?.get() ?: return
+            svc.mainHandler.post { svc.hideOverlay() }
+        }
+
         /**
          * Collapses the Quick Settings shade on Android 12+ and immediately pops up the
          * vertical floating mixer over whatever app/game is currently open.

@@ -196,11 +196,19 @@ fun SettingsTab(
                                 checked = uiState.isVolumeKeyOverlayEnabled,
                                 onCheckedChange = onToggleVolumeKeyOverlay,
                             )
-                        } else if (uiState.shizukuStatus.isReady) {
+                        } else if (uiState.canAutoEnableAccessibility) {
                             FilledTonalButton(
                                 onClick = onAutoEnableAccessibility,
+                                enabled = !uiState.isAutoEnablingAccessibility,
                                 shape = RoundedCornerShape(12.dp),
                             ) {
+                                if (uiState.isAutoEnablingAccessibility) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                }
                                 Text(
                                     stringResource(
                                         if (uiState.isAccessibilityEnabledInSettings) {

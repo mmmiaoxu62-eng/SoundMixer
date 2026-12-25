@@ -462,6 +462,11 @@ class MixerRepository(
         systemVolumeController.cycleRingerMode()
     }
 
+    fun hasWriteSecureSettings(): Boolean = shizukuBridge.hasWriteSecureSettingsPermission()
+
+    suspend fun isVolumeKeyOverlayEnabledPersisted(): Boolean =
+        preferencesStore.volumeKeyOverlayEnabledFlow.first()
+
     suspend fun enableAccessibilityViaShizuku(
         serviceComponent: ComponentName,
         restartIfAlreadyListed: Boolean,

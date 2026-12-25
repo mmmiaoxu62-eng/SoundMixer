@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         app.mixerRepository.startEngine()
         app.mixerRepository.setMainUiActive(true)
-        viewModel.onRefreshAccessibilityStatus(this)
+        viewModel.onAppForegrounded(this)
         applyExcludeFromRecents(app.mixerRepository.overlayAppearance.value.excludeFromRecents)
     }
 

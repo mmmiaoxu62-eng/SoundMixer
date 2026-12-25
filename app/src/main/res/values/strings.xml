@@ -22,6 +22,7 @@
     <string name="snackbar_focus_updated_off">已为「%1$s」恢复默认音频焦点</string>
     <string name="snackbar_focus_failed">修改「%1$s」音频焦点失败，请确认 Shizuku 已连接</string>
     <string name="snackbar_a11y_auto_enabled">已通过 Shizuku 自动开启无障碍服务</string>
+    <string name="snackbar_a11y_auto_restored">已自动拉活悬浮混音栏</string>
     <string name="snackbar_a11y_auto_fallback">系统限制自动写入，已为你跳转系统无障碍设置</string>
     <string name="snackbar_scene_applied">已应用场景「%1$s」</string>
     <string name="snackbar_scene_saved">已保存自定义场景「%1$s」</string>
@@ -53,6 +54,12 @@
     <string name="stream_alarm">闹钟</string>
 
     <!-- Active mixer tab -->
+    <string name="home_sidebar_switch_title">悬浮混音栏</string>
+    <string name="home_sidebar_status_starting">正在自动开启…</string>
+    <string name="home_sidebar_status_on">已开启 · 按实体音量键呼出</string>
+    <string name="home_sidebar_status_paused">已关闭 · 打开开关恢复接管音量键</string>
+    <string name="home_sidebar_status_revive">未运行 · 打开开关一键开启</string>
+    <string name="home_sidebar_status_off">未开启 · 打开开关前往授权</string>
     <string name="section_active_apps">当前发声应用（%1$d）</string>
     <string name="empty_active_title">当前没有应用在播放音频</string>
     <string name="empty_active_desc">打开音乐、视频或游戏开始播放后，这里会实时显示并支持独立调音；你也可以先去「应用库」提前预设音量。</string>

@@ -75,6 +75,8 @@ data class MixerUiState(
     val showCustomStudio: Boolean = false,
     val isAccessibilityRunning: Boolean = false,
     val isAccessibilityEnabledInSettings: Boolean = false,
+    val isAutoEnablingAccessibility: Boolean = false,
+    val hasWriteSecureSettings: Boolean = false,
     val isVolumeKeyOverlayEnabled: Boolean = true,
     val isVolumeKeyForegroundApp: Boolean = false,
     val overlayAppearance: OverlayAppearanceConfig = OverlayAppearanceConfig(),
@@ -91,6 +93,12 @@ data class MixerUiState(
         get() = customSkins.firstOrNull { it.id == activeCustomSkinId }
             ?: customSkins.firstOrNull()
             ?: CustomSliderSkin(id = CustomSliderSkin.DEFAULT_SKIN_ID, name = "My Slider")
+
+    val isSidebarActive: Boolean
+        get() = isAccessibilityRunning && isVolumeKeyOverlayEnabled
+
+    val canAutoEnableAccessibility: Boolean
+        get() = shizukuStatus.isReady || hasWriteSecureSettings
 }
 
 sealed interface MixerUiEvent {
@@ -99,6 +107,7 @@ sealed interface MixerUiEvent {
     data class FocusUpdated(val appLabel: String, val enabled: Boolean) : MixerUiEvent
     data class FocusFailed(val appLabel: String) : MixerUiEvent
     data object AccessibilityAutoEnabled : MixerUiEvent
+    data object AccessibilityAutoRestored : MixerUiEvent
     data object AccessibilityAutoEnableFallback : MixerUiEvent
     data class SceneApplied(val sceneName: String) : MixerUiEvent
     data class SceneSaved(val sceneName: String) : MixerUiEvent

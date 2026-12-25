@@ -11,17 +11,24 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,7 +39,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.soundmixer.app.R
 import com.soundmixer.app.audio.SystemAudioStream
@@ -49,6 +58,7 @@ import kotlin.math.sin
 fun ActiveMixerTab(
     uiState: MixerUiState,
     loadIcon: suspend (String) -> Drawable?,
+    onToggleSidebarMasterSwitch: (Boolean) -> Unit,
     onToggleSystemVolumeExpanded: () -> Unit,
     onSetSystemStreamVolume: (SystemAudioStream, Int) -> Unit,
     onPreviewAppVolume: (String, Int, Int) -> Unit,
@@ -75,6 +85,13 @@ fun ActiveMixerTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier.fillMaxSize(),
     ) {
+        item(key = "home_sidebar_switch") {
+            HomeSidebarSwitchCard(
+                uiState = uiState,
+                onCheckedChange = onToggleSidebarMasterSwitch,
+            )
+        }
+
         item(key = "system_volume_card") {
             SystemVolumeCard(
                 streams = uiState.systemStreams,
@@ -145,6 +162,91 @@ fun ActiveMixerTab(
 
         item(key = "bottom_spacer") {
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun HomeSidebarSwitchCard(
+    uiState: MixerUiState,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val active = uiState.isSidebarActive
+    val statusRes = when {
+        uiState.isAutoEnablingAccessibility -> R.string.home_sidebar_status_starting
+        active -> R.string.home_sidebar_status_on
+        uiState.isAccessibilityRunning && !uiState.isVolumeKeyOverlayEnabled -> R.string.home_sidebar_status_paused
+        uiState.canAutoEnableAccessibility -> R.string.home_sidebar_status_revive
+        else -> R.string.home_sidebar_status_off
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (active) {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = null,
+                    tint = if (active) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = stringResource(R.string.home_sidebar_switch_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(statusRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (active) {
+                            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (uiState.isAutoEnablingAccessibility) {
+                    CircularProgressIndicator(
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
+                Switch(
+                    checked = active,
+                    enabled = !uiState.isAutoEnablingAccessibility,
+                    onCheckedChange = onCheckedChange,
+                )
+            }
         }
     }
 }

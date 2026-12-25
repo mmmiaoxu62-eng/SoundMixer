@@ -22,6 +22,7 @@
     <string name="snackbar_focus_updated_off">Restored default audio focus for %1$s</string>
     <string name="snackbar_focus_failed">Failed to update audio focus for %1$s. Check Shizuku connection.</string>
     <string name="snackbar_a11y_auto_enabled">Accessibility Service enabled automatically via Shizuku</string>
+    <string name="snackbar_a11y_auto_restored">Floating mixer sidebar auto-restored</string>
     <string name="snackbar_a11y_auto_fallback">Auto-enable restricted by ROM; opened Accessibility Settings instead</string>
     <string name="snackbar_scene_applied">Applied scene "%1$s"</string>
     <string name="snackbar_scene_saved">Saved scene "%1$s"</string>
@@ -53,6 +54,12 @@
     <string name="stream_alarm">Alarm</string>
 
     <!-- Active mixer tab -->
+    <string name="home_sidebar_switch_title">Floating Mixer Sidebar</string>
+    <string name="home_sidebar_status_starting">Starting automatically…</string>
+    <string name="home_sidebar_status_on">Active · Press volume keys anytime</string>
+    <string name="home_sidebar_status_paused">Paused · Toggle on to resume</string>
+    <string name="home_sidebar_status_revive">Stopped · Toggle on to revive</string>
+    <string name="home_sidebar_status_off">Off · Toggle on to enable</string>
     <string name="section_active_apps">Active Audio Apps (%1$d)</string>
     <string name="empty_active_title">No active audio playback</string>
     <string name="empty_active_desc">Play music, video, or a game to control its volume here in real time. You can also pre-configure apps in the Apps tab.</string>

@@ -92,6 +92,9 @@ fun MixerMainScreen(
                 MixerUiEvent.AccessibilityAutoEnabled -> context.getString(
                     R.string.snackbar_a11y_auto_enabled,
                 )
+                MixerUiEvent.AccessibilityAutoRestored -> context.getString(
+                    R.string.snackbar_a11y_auto_restored,
+                )
                 MixerUiEvent.AccessibilityAutoEnableFallback -> context.getString(
                     R.string.snackbar_a11y_auto_fallback,
                 )
@@ -413,6 +416,9 @@ fun MixerMainScreen(
                 MixerTab.MIXER -> ActiveMixerTab(
                     uiState = uiState,
                     loadIcon = viewModel::loadAppIcon,
+                    onToggleSidebarMasterSwitch = { enabled ->
+                        viewModel.onToggleSidebarMasterSwitch(context, enabled)
+                    },
                     onToggleSystemVolumeExpanded = viewModel::onToggleSystemVolumeExpanded,
                     onSetSystemStreamVolume = viewModel::onSetSystemStreamVolume,
                     onPreviewAppVolume = viewModel::onPreviewAppVolume,

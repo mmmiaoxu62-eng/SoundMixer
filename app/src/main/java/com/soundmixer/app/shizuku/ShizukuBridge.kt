@@ -592,14 +592,16 @@ class ShizukuBridge(private val context: Context) {
         mAppOpsCheckOperation = null
     }
 
+    fun hasWriteSecureSettingsPermission(): Boolean =
+        context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
+            PackageManager.PERMISSION_GRANTED
+
     /**
      * Grants WRITE_SECURE_SETTINGS to SoundMixer itself via Shizuku across Android 10–16
      * (supporting all 4 AOSP IPermissionManager / IPackageManager grantRuntimePermission signatures).
      */
     suspend fun grantWriteSecureSettings(): Boolean = withContext(Dispatchers.IO) {
-        if (context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
-            PackageManager.PERMISSION_GRANTED
-        ) {
+        if (hasWriteSecureSettingsPermission()) {
             return@withContext true
         }
         if (!Shizuku.pingBinder() || !_status.value.isReady) return@withContext false
