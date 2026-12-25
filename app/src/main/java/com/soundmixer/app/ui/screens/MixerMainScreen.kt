@@ -1,0 +1,356 @@
+package com.soundmixer.app.ui.screens
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumTopAppBar
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.soundmixer.app.R
+import com.soundmixer.app.ui.MixerTab
+import com.soundmixer.app.ui.MixerUiEvent
+import com.soundmixer.app.ui.MixerViewModel
+import com.soundmixer.app.ui.components.GuideAndOverlaySheet
+import com.soundmixer.app.ui.components.ResetConfirmDialog
+import com.soundmixer.app.ui.components.ShizukuStatusBanner
+import com.soundmixer.app.ui.components.UpdateAvailableDialog
+import com.soundmixer.app.update.GitHubUpdateManager
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MixerMainScreen(
+    viewModel: MixerViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var overflowMenuExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            val msg = when (event) {
+                MixerUiEvent.ResetCompleted -> context.getString(R.string.snackbar_reset_done)
+                is MixerUiEvent.ResetPartialPendingFocus -> context.getString(
+                    R.string.snackbar_reset_partial_focus,
+                    event.pendingCount,
+                )
+                is MixerUiEvent.FocusUpdated -> {
+                    val res = if (event.enabled) {
+                        R.string.snackbar_focus_updated_on
+                    } else {
+                        R.string.snackbar_focus_updated_off
+                    }
+                    context.getString(res, event.appLabel)
+                }
+                is MixerUiEvent.FocusFailed -> context.getString(
+                    R.string.snackbar_focus_failed,
+                    event.appLabel,
+                )
+                MixerUiEvent.AccessibilityAutoEnabled -> context.getString(
+                    R.string.snackbar_a11y_auto_enabled,
+                )
+                MixerUiEvent.AccessibilityAutoEnableFallback -> context.getString(
+                    R.string.snackbar_a11y_auto_fallback,
+                )
+                is MixerUiEvent.SceneApplied -> context.getString(
+                    R.string.snackbar_scene_applied,
+                    event.sceneName,
+                )
+                is MixerUiEvent.SceneSaved -> context.getString(
+                    R.string.snackbar_scene_saved,
+                    event.sceneName,
+                )
+                is MixerUiEvent.SceneDeleted -> context.getString(
+                    R.string.snackbar_scene_deleted,
+                    event.sceneName,
+                )
+                is MixerUiEvent.UpdateUpToDate -> context.getString(
+                    R.string.snackbar_update_up_to_date,
+                    event.currentVersion,
+                )
+                is MixerUiEvent.UpdateError -> context.getString(
+                    R.string.snackbar_update_error,
+                    event.detail,
+                )
+            }
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    if (uiState.showResetConfirmDialog) {
+        ResetConfirmDialog(
+            customizedCount = uiState.customizedCount,
+            focusModifiedCount = uiState.focusModifiedCount,
+            onConfirm = viewModel::onConfirmResetAll,
+            onDismiss = viewModel::onDismissResetDialog,
+        )
+    }
+
+    if (uiState.showGuideSheet) {
+        GuideAndOverlaySheet(
+            onOpenShizuku = { viewModel.onOpenShizuku(context) },
+            onDismiss = viewModel::onDismissGuideSheet,
+        )
+    }
+
+    if (uiState.updateUiState.showDialog && uiState.updateUiState.availableRelease != null) {
+        UpdateAvailableDialog(
+            state = uiState.updateUiState,
+            onStartDownload = { viewModel.onStartUpdateDownload(context) },
+            onCancelDownload = viewModel::onCancelUpdateDownload,
+            onInstallNow = { viewModel.onInstallDownloadedApk(context) },
+            onOpenInBrowser = { url -> viewModel.onOpenBrowserUrl(context, url) },
+            onIgnoreVersion = viewModel::onIgnoreAvailableUpdate,
+            onDismiss = viewModel::onDismissUpdateDialog,
+        )
+    }
+
+    val topBarTitleRes = when (uiState.selectedTab) {
+        MixerTab.MIXER -> R.string.app_name
+        MixerTab.LIBRARY -> R.string.tab_library
+        MixerTab.SETTINGS -> R.string.tab_settings
+    }
+    val canReset = uiState.shizukuStatus.isReady ||
+        uiState.customizedCount > 0 ||
+        uiState.focusModifiedCount > 0
+
+    Scaffold(
+        modifier = modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        topBar = {
+            MediumTopAppBar(
+                title = {
+                    Text(text = stringResource(topBarTitleRes))
+                },
+                scrollBehavior = scrollBehavior,
+                actions = {
+                    IconButton(onClick = viewModel::onShowGuideSheet) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
+                            contentDescription = stringResource(R.string.action_guide_and_overlay),
+                        )
+                    }
+                    IconButton(onClick = viewModel::onRefresh) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = stringResource(R.string.action_refresh),
+                        )
+                    }
+                    Box {
+                        IconButton(onClick = { overflowMenuExpanded = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = stringResource(R.string.action_more_options),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = overflowMenuExpanded,
+                            onDismissRequest = { overflowMenuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.action_reset_all),
+                                        color = if (canReset) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                        },
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.RestartAlt,
+                                        contentDescription = null,
+                                        tint = if (canReset) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                        },
+                                    )
+                                },
+                                enabled = canReset,
+                                onClick = {
+                                    overflowMenuExpanded = false
+                                    viewModel.onShowResetDialog()
+                                },
+                            )
+                        }
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = uiState.selectedTab == MixerTab.MIXER,
+                    onClick = { viewModel.onSelectTab(MixerTab.MIXER) },
+                    icon = {
+                        BadgedBox(
+                            badge = {
+                                if (uiState.activeApps.isNotEmpty()) {
+                                    Badge { Text(uiState.activeApps.size.toString()) }
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = stringResource(R.string.tab_mixer),
+                            )
+                        }
+                    },
+                    label = { Text(stringResource(R.string.tab_mixer)) },
+                )
+                NavigationBarItem(
+                    selected = uiState.selectedTab == MixerTab.LIBRARY,
+                    onClick = { viewModel.onSelectTab(MixerTab.LIBRARY) },
+                    icon = {
+                        BadgedBox(
+                            badge = {
+                                if (uiState.customizedCount > 0) {
+                                    Badge { Text(uiState.customizedCount.toString()) }
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Apps,
+                                contentDescription = stringResource(R.string.tab_library),
+                            )
+                        }
+                    },
+                    label = { Text(stringResource(R.string.tab_library)) },
+                )
+                NavigationBarItem(
+                    selected = uiState.selectedTab == MixerTab.SETTINGS,
+                    onClick = { viewModel.onSelectTab(MixerTab.SETTINGS) },
+                    icon = {
+                        BadgedBox(
+                            badge = {
+                                if (uiState.isAccessibilityRunning && uiState.isVolumeKeyOverlayEnabled) {
+                                    Badge()
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = stringResource(R.string.tab_settings),
+                            )
+                        }
+                    },
+                    label = { Text(stringResource(R.string.tab_settings)) },
+                )
+            }
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            ShizukuStatusBanner(
+                status = uiState.shizukuStatus,
+                onRequestPermission = viewModel::onRequestShizukuPermission,
+                onOpenShizuku = { viewModel.onOpenShizuku(context) },
+                onReconnect = viewModel::onRefresh,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+
+            when (uiState.selectedTab) {
+                MixerTab.MIXER -> ActiveMixerTab(
+                    uiState = uiState,
+                    loadIcon = viewModel::loadAppIcon,
+                    onToggleSystemVolumeExpanded = viewModel::onToggleSystemVolumeExpanded,
+                    onSetSystemStreamVolume = viewModel::onSetSystemStreamVolume,
+                    onPreviewAppVolume = viewModel::onPreviewAppVolume,
+                    onCommitAppVolume = viewModel::onCommitAppVolume,
+                    onToggleMute = viewModel::onToggleMute,
+                    onSetIgnoreAudioFocus = viewModel::onSetIgnoreAudioFocus,
+                    onToggleDynamicsFallback = viewModel::onToggleDynamicsFallback,
+                    onResetSingleApp = viewModel::onResetSingleApp,
+                    onApplyScene = viewModel::onApplyScene,
+                    onSaveCurrentAsScene = viewModel::onSaveCurrentAsScene,
+                    onDeleteCustomScene = viewModel::onDeleteCustomScene,
+                    onOpenGuide = viewModel::onShowGuideSheet,
+                    modifier = Modifier.weight(1f),
+                )
+
+                MixerTab.LIBRARY -> AppLibraryTab(
+                    uiState = uiState,
+                    loadIcon = viewModel::loadAppIcon,
+                    onSearchQueryChanged = viewModel::onSearchQueryChanged,
+                    onToggleOnlyCustomized = viewModel::onToggleOnlyCustomized,
+                    onToggleShowSystemApps = viewModel::onToggleShowSystemApps,
+                    onPreviewAppVolume = viewModel::onPreviewAppVolume,
+                    onCommitAppVolume = viewModel::onCommitAppVolume,
+                    onToggleMute = viewModel::onToggleMute,
+                    onSetIgnoreAudioFocus = viewModel::onSetIgnoreAudioFocus,
+                    onToggleDynamicsFallback = viewModel::onToggleDynamicsFallback,
+                    onResetSingleApp = viewModel::onResetSingleApp,
+                    modifier = Modifier.weight(1f),
+                )
+
+                MixerTab.SETTINGS -> SettingsTab(
+                    uiState = uiState,
+                    onToggleVolumeKeyOverlay = viewModel::onToggleVolumeKeyOverlay,
+                    onToggleVolumeKeyForegroundApp = viewModel::onToggleVolumeKeyForegroundApp,
+                    onSelectOverlayStyle = viewModel::onSelectOverlayStyle,
+                    onSelectOverlaySide = viewModel::onSelectOverlaySide,
+                    onChangeOverlayVerticalPercent = viewModel::onChangeOverlayVerticalPercent,
+                    onSelectOverlayThemeMode = viewModel::onSelectOverlayThemeMode,
+                    onSelectOverlayAccentPreset = viewModel::onSelectOverlayAccentPreset,
+                    onToggleUseAppIconAccent = viewModel::onToggleUseAppIconAccent,
+                    onToggleEnableHaptics = viewModel::onToggleEnableHaptics,
+                    onSelectOverlayAutoDismissMs = viewModel::onSelectOverlayAutoDismissMs,
+                    onToggleExcludeFromRecents = viewModel::onToggleExcludeFromRecents,
+                    onToggleAutoCheckUpdates = viewModel::onToggleAutoCheckUpdates,
+                    onCheckUpdatesManual = viewModel::onCheckUpdatesManual,
+                    onOpenAvailableUpdateDialog = viewModel::onOpenAvailableUpdateDialog,
+                    onOpenGitHubRepo = { viewModel.onOpenBrowserUrl(context, GitHubUpdateManager.repoHtmlUrl) },
+                    onAutoEnableAccessibility = { viewModel.onAutoEnableAccessibility(context) },
+                    onTestFloatingOverlay = viewModel::onTestFloatingOverlay,
+                    onOpenAccessibilitySettings = { viewModel.onOpenAccessibilitySettings(context) },
+                    onShowResetDialog = viewModel::onShowResetDialog,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}

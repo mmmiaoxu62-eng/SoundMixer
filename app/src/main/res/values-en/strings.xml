@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SoundMixer</string>
+    <string name="app_subtitle">Per-App Volume Mixer</string>
+
+    <!-- Tabs -->
+    <string name="tab_mixer">Mixer</string>
+    <string name="tab_library">Apps</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Top bar & reset -->
+    <string name="action_reset_all">Reset All</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_more_options">More options</string>
+    <string name="reset_dialog_title">Reset all volumes &amp; audio focus?</string>
+    <string name="reset_dialog_message">This will:\n1. Restore all active apps to 100%% volume and release experimental gain effects;\n2. Clear %1$d saved per-app volume presets;\n3. Restore TAKE_AUDIO_FOCUS back to default for %2$d modified app(s).</string>
+    <string name="action_confirm_reset">Reset</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="snackbar_reset_done">Restored all app volumes and audio focus settings</string>
+    <string name="snackbar_reset_partial_focus">Local presets cleared; %1$d app(s) still need Shizuku connected to restore audio focus</string>
+    <string name="snackbar_focus_updated_on">Enabled simultaneous playback for %1$s</string>
+    <string name="snackbar_focus_updated_off">Restored default audio focus for %1$s</string>
+    <string name="snackbar_focus_failed">Failed to update audio focus for %1$s. Check Shizuku connection.</string>
+    <string name="snackbar_a11y_auto_enabled">Accessibility Service enabled automatically via Shizuku</string>
+    <string name="snackbar_a11y_auto_fallback">Auto-enable restricted by ROM; opened Accessibility Settings instead</string>
+    <string name="snackbar_scene_applied">Applied scene "%1$s"</string>
+    <string name="snackbar_scene_saved">Saved scene "%1$s"</string>
+    <string name="snackbar_scene_deleted">Deleted scene "%1$s"</string>
+    <string name="snackbar_update_up_to_date">Already on the latest version (v%1$s)</string>
+    <string name="snackbar_update_error">Update check failed: %1$s</string>
+
+    <!-- Shizuku status banner -->
+    <string name="shizuku_status_connected">Shizuku Connected (UID %1$d)</string>
+    <string name="shizuku_status_connecting">Connecting to Shizuku audio engine…</string>
+    <string name="shizuku_status_permission_needed">Shizuku permission is required for per-app volume control</string>
+    <string name="shizuku_status_not_running">Shizuku is not running. Start it via Wireless Debugging first.</string>
+    <string name="shizuku_status_not_installed">Shizuku not found. Install and start Shizuku first.</string>
+    <string name="shizuku_status_error">Shizuku error: %1$s</string>
+    <string name="action_grant_shizuku">Grant</string>
+    <string name="action_open_shizuku">Open Shizuku</string>
+    <string name="action_reconnect">Retry</string>
+
+    <!-- System volume card -->
+    <string name="system_volume_title">System Volume</string>
+    <string name="system_volume_expand">Show All 4</string>
+    <string name="system_volume_collapse">Collapse</string>
+    <string name="stream_media">Media</string>
+    <string name="stream_voice_call">Call</string>
+    <string name="stream_ring">Ring</string>
+    <string name="stream_alarm">Alarm</string>
+
+    <!-- Active mixer tab -->
+    <string name="section_active_apps">Active Audio Apps (%1$d)</string>
+    <string name="empty_active_title">No active audio playback</string>
+    <string name="empty_active_desc">Play music, video, or a game to control its volume here in real time. You can also pre-configure apps in the Apps tab.</string>
+    <string name="empty_shizuku_desc">Start and authorize Shizuku above to control individual app volumes.</string>
+
+    <!-- Active app card details -->
+    <string name="badge_playing">Playing</string>
+    <string name="badge_paused">Paused</string>
+    <string name="badge_idle">Active Session</string>
+    <string name="badge_native_limited">Native Audio · May Be Uncontrollable</string>
+    <string name="badge_dynamics_active">Experimental Attenuation Active</string>
+    <string name="badge_focus_ignored">Simultaneous Play</string>
+    <string name="badge_session_count">%1$d streams</string>
+    <string name="label_mute">Mute</string>
+    <string name="label_unmute">Unmute</string>
+    <string name="label_allow_simultaneous">Allow simultaneous playback (ignore audio focus)</string>
+    <string name="label_dynamics_fallback">Experimental native fallback (DynamicsProcessing)</string>
+    <string name="desc_native_limited_hint">This app uses %1$s native audio. Android PlayerProxy may ignore external volume scaling. You can try the experimental fallback below.</string>
+    <string name="desc_dynamics_hint">Attaches a DynamicsProcessing input-gain effect to the audio session ID. Exclusive MMAP game streams may still bypass effects.</string>
+    <string name="action_advanced_options">Advanced</string>
+    <string name="action_reset_app">Reset</string>
+
+    <!-- App library tab -->
+    <string name="search_apps_hint">Search app name or package…</string>
+    <string name="filter_customized_only">Customized (%1$d)</string>
+    <string name="filter_show_system">Show system apps</string>
+    <string name="label_saved_volume">Preset: %1$d%%</string>
+    <string name="label_saved_muted">Muted</string>
+    <string name="label_default_volume">System default (100%)</string>
+    <string name="empty_library_search">No matching apps</string>
+    <string name="loading_apps">Loading installed apps…</string>
+
+    <!-- Engine display names -->
+    <string name="engine_audiotrack">AudioTrack</string>
+    <string name="engine_mediaplayer">MediaPlayer</string>
+    <string name="engine_soundpool">SoundPool</string>
+    <string name="engine_opensles">OpenSL ES</string>
+    <string name="engine_aaudio">AAudio</string>
+    <string name="engine_hw_source">Hardware Source</string>
+    <string name="engine_unknown">Unknown Engine</string>
+
+    <!-- Accessibility floating volume-key overlay & Quick Settings Tile -->
+    <string name="tile_mixer_label">SoundMixer</string>
+    <string name="accessibility_service_label">SoundMixer · Volume-Key Overlay</string>
+    <string name="accessibility_service_description">Listens only to hardware volume keys and active foreground package name to show a slim vertical per-app mixer. Does not read screen text and yields on calls or lock screen.</string>
+    <string name="overlay_open_app">Open SoundMixer</string>
+    <string name="action_close">Close</string>
+    <string name="overlay_cycle_ringer_mode">Cycle Ring / Vibrate / Silent</string>
+    <string name="overlay_expand_streams">Expand Ring, Alarm &amp; Call</string>
+    <string name="overlay_collapse_streams">Collapse extra streams</string>
+    <string name="overlay_shizuku_not_ready">Shizuku not ready. Tap settings gear to authorize.</string>
+    <string name="overlay_no_active_apps">No active audio playback. System volume still works normally.</string>
+
+    <!-- Concise Guide & Settings Tab -->
+    <string name="action_guide_and_overlay">Quick Guide</string>
+    <string name="action_open_quick_guide">Open 30-Second Quick Guide</string>
+    <string name="guide_sheet_title">Quick Guide &amp; FAQ</string>
+    <string name="overlay_card_title">Vertical Volume-Key Sidebar</string>
+    <string name="label_overlay_style">Slider Visual Style</string>
+    <string name="desc_overlay_style_gallery">Animated previews below — drag the demo above to test feel</string>
+    <string name="hint_drag_playground">Drag vertically to feel press-widen, rubber-band stretch &amp; detent haptics</string>
+    <string name="action_preview_mute">Preview Mute</string>
+    <string name="action_preview_unmute">Unmute</string>
+    <string name="label_overlay_theme_mode">Sidebar Appearance</string>
+    <string name="theme_mode_system">System</string>
+    <string name="theme_mode_dark">Always Dark</string>
+    <string name="theme_mode_light">Always Light</string>
+    <string name="label_overlay_accent_palette">Accent Color</string>
+    <string name="accent_wallpaper">Wallpaper</string>
+    <string name="style_mixer_console">Studio Fader</string>
+    <string name="style_signature">SoundMixer</string>
+    <string name="style_liquid_wave">Liquid Wave</string>
+    <string name="style_ios_control">iOS Control</string>
+    <string name="style_pixel">Pixel</string>
+    <string name="style_hyperos">HyperOS</string>
+    <string name="style_oneui">One UI</string>
+    <string name="style_ultra_slim">Hairline</string>
+    <string name="style_dot_matrix">Dot Matrix</string>
+    <string name="style_frosted_pill">Pure Pill</string>
+    <string name="style_crystal_glass">Crystal Glass</string>
+    <string name="style_led_equalizer">LED Meter</string>
+    <string name="style_cyber_neon">Cyber Neon</string>
+    <string name="style_desc_mixer_console">Signature · Metal Cap</string>
+    <string name="style_desc_signature">Gradient · Tick Gauge</string>
+    <string name="style_desc_liquid_wave">Living Wave Surface</string>
+    <string name="style_desc_ios_control">Plush · Rubber Stretch</string>
+    <string name="style_desc_pixel">Material You Stadium</string>
+    <string name="style_desc_hyperos">Squircle · Inner Icon</string>
+    <string name="style_desc_oneui">Slim Rail · 3D Knob</string>
+    <string name="style_desc_ultra_slim">Minimalist Glow Dot</string>
+    <string name="style_desc_dot_matrix">Soft 11-Dot Column</string>
+    <string name="style_desc_frosted_pill">Smoky Track · White Fill</string>
+    <string name="style_desc_crystal_glass">Ice Rim · Specular Shine</string>
+    <string name="style_desc_led_equalizer">10-Bar Hi-Fi EQ</string>
+    <string name="style_desc_cyber_neon">Neon Glow · Laser Cap</string>
+    <string name="label_overlay_position">Edge &amp; Vertical Position</string>
+    <string name="desc_overlay_position_current">Current: %1$s · Vertical %2$d%%</string>
+    <string name="section_behavior_and_protection">Tactile Feel &amp; Protection</string>
+    <string name="label_use_app_icon_accent">Match app icon colors</string>
+    <string name="desc_use_app_icon_accent">Automatically tints each app slider with its icon brand color using only a 4-byte cached integer.</string>
+    <string name="label_enable_haptics" formatted="false">Detent haptics (25% / 50% / 75% / 100%)</string>
+    <string name="desc_enable_haptics">Subtle mechanical tick vibration when sliding past quarter steps or bounds.</string>
+    <string name="section_danger_reset_title">Safe Reset All</string>
+    <string name="section_danger_reset_desc">Restore all apps to 100%, clear presets, and revert modified audio focus permissions</string>
+
+    <!-- Scene presets -->
+    <string name="section_scene_presets">One-Tap Scenes</string>
+    <string name="action_save_current_scene">Save Current</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="scene_builtin_stealth">Stealth Mute</string>
+    <string name="scene_builtin_night">Bedtime Soft</string>
+    <string name="scene_builtin_restore">Full Restore</string>
+    <string name="scene_save_dialog_title">Save Custom Scene</string>
+    <string name="scene_save_dialog_desc">Snapshots volume, mute, and simultaneous-play flags for %1$d active or customized app(s) for one-tap switching.</string>
+    <string name="scene_name_hint">e.g. Music + Gaming, Study…</string>
+    <string name="scene_pick_icon">Icon</string>
+    <string name="scene_icon_tune">Mixer</string>
+    <string name="scene_icon_game">Game</string>
+    <string name="scene_icon_music">Music</string>
+    <string name="scene_icon_bedtime">Sleep</string>
+    <string name="scene_icon_mute">Mute</string>
+    <string name="scene_icon_work">Work</string>
+    <string name="scene_include_media_volume">Also save current Media volume (%1$d%%)</string>
+    <string name="scene_delete_title">Delete custom scene?</string>
+    <string name="scene_delete_message">Remove scene "%1$s"? Current app volumes will remain unchanged.</string>
+
+    <!-- Auto-dismiss timeout & GitHub auto-update -->
+    <string name="label_auto_dismiss_delay">Auto-Dismiss Timeout</string>
+    <string name="desc_auto_dismiss_delay">Wait duration before the floating sidebar slides away and frees memory</string>
+    <string name="section_update_title">Version &amp; Auto-Update</string>
+    <string name="label_current_version">Installed: v%1$s · GitHub Releases</string>
+    <string name="label_auto_check_updates">Check updates on startup</string>
+    <string name="desc_auto_check_updates">Silently checks GitHub Releases every 12 hours and prompts when a newer APK is available.</string>
+    <string name="action_check_update">Check Update</string>
+    <string name="update_checking">Checking…</string>
+    <string name="action_update_to">Update %1$s</string>
+    <string name="action_open_github">GitHub Repo</string>
+    <string name="update_dialog_title">Update Available: %1$s</string>
+    <string name="update_downloading">Downloading APK…</string>
+    <string name="update_need_install_permission">Please allow SoundMixer to install apps on the system screen, then return and tap Install Now.</string>
+    <string name="update_error_detail">Update error: %1$s (you can tap Release Page to download manually)</string>
+    <string name="action_download_update">Download &amp; Install</string>
+    <string name="action_cancel_download">Cancel</string>
+    <string name="action_install_now">Install Now</string>
+    <string name="action_open_release_page">Release Page</string>
+    <string name="action_ignore_version">Skip Version</string>
+    <string name="action_later">Later</string>
+    <string name="side_left">Left Edge</string>
+    <string name="side_right">Right Edge</string>
+    <string name="pos_top">Higher</string>
+    <string name="pos_bottom">Lower</string>
+    <string name="label_exclude_from_recents">Hide from Recents (prevent accidental clear)</string>
+    <string name="desc_exclude_from_recents">Hides SoundMixer from the task switcher so Clear All does not kill the accessibility service. Launch anytime from the home icon, and enable Autostart + Unrestricted battery in system settings.</string>
+    <string name="action_enable_accessibility">Enable</string>
+    <string name="action_reopen_accessibility">Re-enable</string>
+    <string name="action_auto_enable_accessibility">Auto Enable</string>
+    <string name="action_auto_repair_accessibility">Auto Repair</string>
+    <string name="action_test_overlay">Test Popup</string>
+    <string name="action_manage_accessibility">Accessibility Settings</string>
+    <string name="label_volume_key_foreground_app" formatted="false">Volume keys control foreground app first (±5%)</string>
+    <string name="desc_volume_key_foreground_app">When OFF, volume keys show only Media; tap … to expand apps and Ring/Alarm/Call. When ON, volume keys directly adjust and show the active foreground app.</string>
+    <string name="overlay_card_desc_disabled">When Shizuku is connected, tap Auto Enable to activate Accessibility in one tap. You can also add the SoundMixer Quick Settings tile with zero background RAM.</string>
+    <string name="overlay_card_desc_stalled">Enabled in settings, but the service is currently stopped. Tap Auto Repair to restart it via Shizuku, and set battery usage to Unrestricted.</string>
+    <string name="overlay_card_desc_enabled">Transparent vertical sidebar is running! Press hardware volume keys anywhere to pop up slim floating bars (tap … to expand; auto-dismisses &amp; frees memory in 4.5s).</string>
+    <string name="overlay_last_error">Last overlay error: %1$s</string>
+    <string name="guide_quick_steps_header">30-Second Quick Start</string>
+    <string name="guide_step1_title">Start &amp; Authorize Shizuku (Once Per Reboot)</string>
+    <string name="guide_step1_desc">Start Shizuku via Wireless Debugging and grant permission once. You do not need to open Shizuku again until your phone reboots.</string>
+    <string name="guide_step2_title">Scale Per-App Volume &amp; Play Simultaneously</string>
+    <string name="guide_step2_desc" formatted="false">Each app slider scales the current Media volume, with 25%/50%/100% quick pills. Enable Simultaneous Play in card options or Apps tab to mix music and games.</string>
+    <string name="guide_step3_title">One-Tap Safe Reset</string>
+    <string name="guide_step3_desc">Tap Reset All at the top right to restore every app to 100% and revert all modified TAKE_AUDIO_FOCUS permissions cleanly.</string>
+    <string name="guide_faq_header">FAQ (Tap to Expand)</string>
+    <string name="faq_q1">Why do a few heavy games ignore the slider?</string>
+    <string name="faq_a1">Some games use exclusive AAudio or OpenSL ES engines that bypass system proxies. Expand the app card and try the experimental DynamicsProcessing fallback.</string>
+    <string name="faq_q2">Why does Shizuku disconnect after a phone reboot?</string>
+    <string name="faq_a2">Without root, rebooting stops the shell server. Simply open Shizuku and tap Start once; setting Shizuku battery usage to Unrestricted keeps it alive longer.</string>
+    <string name="faq_q3">What if the Apps tab looks empty?</string>
+    <string name="faq_a3">Once Shizuku connects, SoundMixer automatically uses Shizuku to fetch all installed apps even on restricted ROMs. You can also allow Read App List in system settings and refresh.</string>
+</resources>

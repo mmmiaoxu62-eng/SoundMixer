@@ -1,0 +1,1108 @@
+package com.soundmixer.app.overlay
+
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.soundmixer.app.data.OverlayAccentPreset
+import com.soundmixer.app.data.OverlaySliderStyle
+import com.soundmixer.app.data.OverlayThemeMode
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.tanh
+
+@Composable
+fun resolveOverlayDarkTheme(mode: OverlayThemeMode): Boolean = when (mode) {
+    OverlayThemeMode.SYSTEM -> isSystemInDarkTheme()
+    OverlayThemeMode.DARK -> true
+    OverlayThemeMode.LIGHT -> false
+}
+
+@Composable
+fun resolveOverlayAccentPair(
+    preset: OverlayAccentPreset,
+    darkTheme: Boolean,
+    fallbackPrimary: Color = MaterialTheme.colorScheme.primary,
+    fallbackSecondary: Color = MaterialTheme.colorScheme.tertiary,
+): Pair<Color, Color> {
+    if (preset == OverlayAccentPreset.WALLPAPER) {
+        return fallbackPrimary to fallbackSecondary
+    }
+    if (preset == OverlayAccentPreset.MONOCHROME) {
+        return if (darkTheme) {
+            Color(0xFFF1F5F9) to Color(0xFF94A3B8)
+        } else {
+            Color(0xFF334155) to Color(0xFF64748B)
+        }
+    }
+    val p = preset.primaryArgb?.let { Color(it) } ?: fallbackPrimary
+    val s = preset.secondaryArgb?.let { Color(it) } ?: fallbackSecondary
+    return p to s
+}
+
+/**
+ * Shared zero-latency vertical volume fader rendered in 13 distinct visual styles,
+ * featuring press-to-widen (+6%), rubber-band overdrag stretch at 0%/100%,
+ * diagonal-hatch muted visual treatment, and crisp detent haptics at 0/25/50/75/100%.
+ */
+@Composable
+fun StyledVerticalFader(
+    style: OverlaySliderStyle,
+    fraction: Float,
+    accentColor: Color,
+    secondaryGradientColor: Color,
+    isMuted: Boolean,
+    barHeight: Dp,
+    barWidth: Dp = style.preferredBarWidthDp.dp,
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    useCustomAccent: Boolean = false,
+    interactive: Boolean = true,
+    enableHaptics: Boolean = true,
+    embeddedBottomContent: (@Composable (coveredByFill: Boolean) -> Unit)? = null,
+    onDragStart: () -> Unit = {},
+    onFractionChange: (Float) -> Unit = {},
+    onDragEnd: (Float) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val clamped = fraction.coerceIn(0f, 1f)
+    val scaleFactor = (barWidth.value / 46f).coerceIn(0.55f, 1.18f)
+    val view = LocalView.current
+
+    var isPressed by remember { mutableStateOf(false) }
+    // Positive = pulled past 100% top; Negative = pulled past 0% bottom
+    var overdrag by remember { mutableFloatStateOf(0f) }
+
+    val pressScaleX by animateFloatAsState(
+        targetValue = if (isPressed) 1.06f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "fader_press_scale",
+    )
+    val animatedOverdrag by animateFloatAsState(
+        targetValue = overdrag,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "fader_overdrag",
+    )
+
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnFractionChange by rememberUpdatedState(onFractionChange)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val currentEnableHaptics by rememberUpdatedState(enableHaptics)
+
+    val gestureModifier = if (interactive) {
+        Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
+                val heightPx = size.height.toFloat().coerceAtLeast(1f)
+                fun yToRawFraction(y: Float): Float = 1f - (y / heightPx)
+                fun rawToOverdrag(raw: Float): Float = when {
+                    raw > 1f -> (tanh(((raw - 1f) * 2.2f).toDouble()) * 0.085).toFloat()
+                    raw < 0f -> -(tanh(((-raw) * 2.2f).toDouble()) * 0.085).toFloat()
+                    else -> 0f
+                }
+
+                var rawFraction = yToRawFraction(down.position.y)
+                var currentFraction = rawFraction.coerceIn(0f, 1f)
+                var lastDetent = detentForFraction(currentFraction)
+                isPressed = true
+                overdrag = rawToOverdrag(rawFraction)
+                currentOnDragStart()
+                try {
+                    currentOnFractionChange(currentFraction)
+                    val pointerId = down.id
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId }
+                            ?: event.changes.firstOrNull()
+                        if (change == null || !change.pressed) {
+                            break
+                        }
+                        if (change.positionChanged()) {
+                            change.consume()
+                            rawFraction = yToRawFraction(change.position.y)
+                            currentFraction = rawFraction.coerceIn(0f, 1f)
+                            overdrag = rawToOverdrag(rawFraction)
+                            val detent = detentForFraction(currentFraction)
+                            if (detent != null && detent != lastDetent) {
+                                lastDetent = detent
+                                if (currentEnableHaptics) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                }
+                            } else if (detent == null) {
+                                lastDetent = null
+                            }
+                            currentOnFractionChange(currentFraction)
+                        }
+                    }
+                } finally {
+                    isPressed = false
+                    overdrag = 0f
+                    currentOnDragEnd(currentFraction)
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+
+    val stretchAbs = abs(animatedOverdrag)
+    val physicsModifier = modifier.graphicsLayer {
+        scaleX = pressScaleX * (1f - stretchAbs * 0.42f)
+        scaleY = 1f + stretchAbs
+        transformOrigin = when {
+            animatedOverdrag > 0.002f -> TransformOrigin(0.5f, 1f)
+            animatedOverdrag < -0.002f -> TransformOrigin(0.5f, 0f)
+            else -> TransformOrigin.Center
+        }
+    }
+
+    when (style) {
+        OverlaySliderStyle.MIXER_CONSOLE -> {
+            // Flagship Studio Mixer Console Fader: recessed dark track, precision dB ticks, 3D metallic cap
+            val outerShape = RoundedCornerShape((16f * scaleFactor).dp)
+            val capHeight = (28f * scaleFactor).dp
+            val capWidth = (barWidth - (8f * scaleFactor).dp).coerceAtLeast(22.dp)
+            val usableTravel = (barHeight - capHeight - (14f * scaleFactor).dp).coerceAtLeast(20.dp)
+            val capOffsetFromBottom = (7f * scaleFactor).dp + usableTravel * clamped
+            val activeAccent = if (isMuted) MaterialTheme.colorScheme.error.copy(alpha = 0.7f) else accentColor
+
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = physicsModifier
+                    .width(barWidth)
+                    .height(barHeight)
+                    .shadow(7.dp, outerShape)
+                    .clip(outerShape)
+                    .background(
+                        Brush.verticalGradient(
+                            if (darkTheme) {
+                                listOf(Color(0xEB171A21), Color(0xF0101217))
+                            } else {
+                                listOf(Color(0xEB232732), Color(0xF2191C24))
+                            },
+                        ),
+                    )
+                    .border(0.9.dp, Color(0x3DFFFFFF), outerShape)
+                    .drawMutedHatch(isMuted)
+                    .then(gestureModifier),
+            ) {
+                // Precision console dB tick marks on both left & right sides + recessed center slot
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val padY = 12.dp.toPx() * scaleFactor
+                    val slotH = (size.height - padY * 2f).coerceAtLeast(10f)
+                    val cx = size.width / 2f
+                    val tickCount = 9
+                    for (i in 0 until tickCount) {
+                        val t = i.toFloat() / (tickCount - 1)
+                        val y = padY + slotH * (1f - t)
+                        val isMajor = i % 2 == 0
+                        val tickLen = (if (isMajor) 7f else 4f) * density * scaleFactor
+                        val alpha = if (isMajor) 0.42f else 0.22f
+                        val tickColor = if (!isMuted && t <= clamped) {
+                            activeAccent.copy(alpha = if (isMajor) 0.85f else 0.45f)
+                        } else {
+                            Color.White.copy(alpha = alpha)
+                        }
+                        val strokeW = (if (isMajor) 1.3f else 0.9f) * density * scaleFactor
+                        val marginX = 4.5f * density * scaleFactor
+                        drawLine(
+                            color = tickColor,
+                            start = Offset(marginX, y),
+                            end = Offset(marginX + tickLen, y),
+                            strokeWidth = strokeW,
+                        )
+                        drawLine(
+                            color = tickColor,
+                            start = Offset(size.width - marginX - tickLen, y),
+                            end = Offset(size.width - marginX, y),
+                            strokeWidth = strokeW,
+                        )
+                    }
+
+                    // Recessed center fader rail
+                    val railW = 4.5f * density * scaleFactor
+                    drawRoundRect(
+                        color = Color(0xFF07080B),
+                        topLeft = Offset(cx - railW / 2f, padY),
+                        size = Size(railW, slotH),
+                        cornerRadius = CornerRadius(railW / 2f, railW / 2f),
+                    )
+                    if (!isMuted && clamped > 0.005f) {
+                        val litH = slotH * clamped
+                        drawRoundRect(
+                            color = activeAccent,
+                            topLeft = Offset(cx - railW / 2f, padY + slotH - litH),
+                            size = Size(railW, litH),
+                            cornerRadius = CornerRadius(railW / 2f, railW / 2f),
+                        )
+                    }
+                }
+
+                // Brushed metallic 3D concave fader cap
+                val capShape = RoundedCornerShape((7f * scaleFactor).dp)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .offset(y = -capOffsetFromBottom)
+                        .width(capWidth)
+                        .height(capHeight)
+                        .shadow(6.dp, capShape)
+                        .clip(capShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xFFECEFF4),
+                                    Color(0xFFC5CCD6),
+                                    Color(0xFF9EA6B2),
+                                    Color(0xFFD8DEE7),
+                                ),
+                            ),
+                        )
+                        .border(0.8.dp, Color(0x99FFFFFF), capShape),
+                ) {
+                    // Subtle top/bottom milled ridges & glowing center indicator line
+                    Column(
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(vertical = (3f * scaleFactor).dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.55f)
+                                .height(1.dp)
+                                .background(Color(0x44000000)),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.76f)
+                                .height((2.4f * scaleFactor).dp)
+                                .clip(CircleShape)
+                                .background(activeAccent),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.55f)
+                                .height(1.dp)
+                                .background(Color(0x44000000)),
+                        )
+                    }
+                }
+            }
+        }
+
+        OverlaySliderStyle.LIQUID_WAVE -> {
+            // Living Animated Dual-Sine Liquid Wave inside a sleek frosted capsule
+            val corner = (22f * scaleFactor).dp
+            val shape = RoundedCornerShape(corner)
+            val trackBg = if (darkTheme) Color(0xC81C222D) else Color(0xDCE6EDF7)
+            val rimBorder = if (darkTheme) Color(0x47FFFFFF) else Color(0x38000000)
+
+            val infiniteTransition = rememberInfiniteTransition(label = "liquid_wave_phase")
+            val wavePhase by infiniteTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = (2.0 * PI).toFloat(),
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 2200, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart,
+                ),
+                label = "wave_angle",
+            )
+
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = physicsModifier
+                    .width(barWidth)
+                    .height(barHeight)
+                    .shadow(6.dp, shape)
+                    .clip(shape)
+                    .background(trackBg)
+                    .border(0.9.dp, rimBorder, shape)
+                    .drawMutedHatch(isMuted)
+                    .then(gestureModifier),
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    if (clamped > 0.005f) {
+                        val w = size.width
+                        val h = size.height
+                        val levelY = h * (1f - clamped)
+                        // Wave swells naturally with volume and calms gently at 0% / 100%
+                        val edgeDamp = sin(clamped * PI).toFloat().coerceIn(0.15f, 1f)
+                        val amp = (2.2f + clamped * 3.8f) * density * scaleFactor * edgeDamp
+
+                        val backWaveColor = if (isMuted) {
+                            Color(0x668A93A2)
+                        } else {
+                            secondaryGradientColor.copy(alpha = 0.55f)
+                        }
+                        val frontBrush = if (isMuted) {
+                            Brush.verticalGradient(listOf(Color(0x998A93A2), Color(0x886A7280)))
+                        } else {
+                            Brush.verticalGradient(
+                                colors = listOf(accentColor, secondaryGradientColor),
+                                startY = levelY,
+                                endY = h,
+                            )
+                        }
+
+                        // Back secondary crest wave
+                        val backPath = Path().apply {
+                            moveTo(0f, h)
+                            val steps = 20
+                            for (i in 0..steps) {
+                                val x = w * i / steps
+                                val y = levelY + sin((x / w) * 2.1 * PI + wavePhase * 1.15 + 1.4).toFloat() * amp * 0.85f
+                                lineTo(x, y)
+                            }
+                            lineTo(w, h)
+                            close()
+                        }
+                        drawPath(path = backPath, color = backWaveColor)
+
+                        // Primary foreground liquid wave
+                        val frontPath = Path().apply {
+                            moveTo(0f, h)
+                            val steps = 20
+                            for (i in 0..steps) {
+                                val x = w * i / steps
+                                val y = levelY + sin((x / w) * 2.0 * PI - wavePhase).toFloat() * amp
+                                lineTo(x, y)
+                            }
+                            lineTo(w, h)
+                            close()
+                        }
+                        drawPath(path = frontPath, brush = frontBrush)
+                    }
+                }
+            }
+        }
+
+        OverlaySliderStyle.IOS_CONTROL -> {
+            // Wide plush iOS Control Center squircle with embedded icon & glass highlight
+            val corner = (22f * scaleFactor).dp
+            val shape = RoundedCornerShape(corner)
+            val trackBg = if (darkTheme) Color(0xB817191F) else Color(0xB02B303A)
+            val rimBorder = Color(0x4DFFFFFF)
+            val fillBg = when {
+                isMuted -> Color(0x888E94A0)
+                useCustomAccent -> accentColor
+                else -> Color(0xFAFFFFFF)
+            }
+
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = physicsModifier
+                    .width(barWidth)
+                    .height(barHeight)
+                    .shadow(8.dp, shape)
+                    .clip(shape)
+                    .background(trackBg)
+                    .border(1.dp, rimBorder, shape)
+                    .drawMutedHatch(isMuted)
+                    .then(gestureModifier),
+            ) {
+                if (clamped > 0.005f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(clamped)
+                            .background(fillBg),
+                    )
+                }
+                if (embeddedBottomContent != null) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = (12f * scaleFactor).dp),
+                    ) {
+                        embeddedBottomContent(clamped >= 0.22f)
+                    }
+                }
+            }
+        }
+
+        OverlaySliderStyle.ULTRA_SLIM -> {
+            // Ultra-Minimalist razor-thin vertical rail + luminous glowing orb
+            val dotSize = (13f * scaleFactor).dp
+            val haloSize = (22f * scaleFactor).dp
+            val railW = (3.5f * scaleFactor).dp
+            val travel = (barHeight - haloSize).coerceAtLeast(24.dp)
+            val dotOffsetFromBottom = travel * clamped
+            val activeTint = if (isMuted) MaterialTheme.colorScheme.error else accentColor
+            val railBg = if (darkTheme) Color(0x88FFFFFF) else Color(0x661C222D)
+
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = physicsModifier
+                    .width(barWidth)
+                    .height(barHeight)
+                    .then(gestureModifier),
+            ) {
+                Box(
+                    contentAlignment = Alignment.BottomCenter,
+                    modifier = Modifier
+                        .padding(vertical = haloSize / 2)
+                        .width(railW)
+                        .fillMaxHeight()
+                        .shadow(3.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(railBg),
+                ) {
+                    if (!isMuted && clamped > 0.005f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(clamped)
+                                .clip(CircleShape)
+                                .background(activeTint),
+                        )
+                    }
+                }
+                // Soft concentric luminous halo + crisp indicator dot
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .offset(y = -dotOffsetFromBottom)
+                        .size(haloSize)
+                        .clip(CircleShape)
+                        .background(activeTint.copy(alpha = if (isPressed) 0.34f else 0.18f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(dotSize)
+                            .shadow(5.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .padding((2.2f * scaleFactor).dp)
+                            .clip(CircleShape)
+                            .background(activeTint),
+                    )
+                }
+            }
+        }
+
+        OverlaySliderStyle.DOT_MATRIX -> {
+            // Soft Vertical 11-Dot Matrix Capsule
+            val dotCount = 11
+            val litCount = if (isMuted || clamped <= 0.005f) {
+                0
+            } else {
+                (clamped * dotCount).roundToInt().coerceIn(1, dotCount)
+            }
+            val shape = CircleShape
+            val trackBg = if (darkTheme) Color(0xC8161922) else Color(0xDCEAF0F8)
+            val rimBorder = if (darkTheme) Color(0x40FFFFFF) else Color(0x30000000)
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = physicsModifier
+                    .width(barWidth)
+                    .height(barHeight)
+                    .shadow(6.dp, shape)
+                    .clip(shape)
+                    .background(trackBg)
+                    .border(0.9.dp, rimBorder, shape)
+                    .drawMutedHatch(isMuted)
+                    .padding(vertical = (9f * scaleFactor).dp)
+                    .then(gestureModifier),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.SpaceEvenly,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    for (idx in (dotCount - 1) downTo 0) {
+                        val isLit = idx < litCount
+                        val isPeak = isLit && idx == litCount - 1
+                        val t = idx.toFloat() / (dotCount - 1)
+                        val dotColor = if (!isLit) {
+                            if (darkTheme) Color(0x33FFFFFF) else Color(0x2E1A1E28)
+                        } else {
+                            lerpColor(secondaryGradientColor, accentColor, t)
+                        }
+                        val baseDot = (if (isPeak) 10.5f else 8.2f) * scaleFactor
+                        Box(
+                            modifier = Modifier
+                                .size(baseDot.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
+                        )
+                    }
+                }
+            }
+        }
+
+        OverlaySliderStyle.ONEUI -> {
+            // Samsung One UI: slim vertical rail + bold active bar + floating 3D circular knob thumb
+            val knobSize = (20f * scaleFactor).dp
+            val railWidth = (12f * scaleFactor).dp
+            val trackHeight = (barHeight - knobSize).coerceAtLeast(24.dp)
+            val thumbOffsetFromBottom = trackHeight * clamped
+            val activeTint = if (isMuted) MaterialTheme.colorScheme.outlineVariant else accentColor
+            val railBg = if (darkTheme) Color(0xCC242830) else Color(0xD9E6E9F0)
+            val railBorder = if (darkTheme) Color(0x44FFFFFF) else Color(0x33000000)
+
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = physicsModifier
+                    .width(barWidth)
+                    .height(barHeight)
+                    .then(gestureModifier),
+            ) {
+                Box(
+                    contentAlignment = Alignment.BottomCenter,
+                    modifier = Modifier
+                        .padding(vertical = knobSize / 2)
+                        .width(railWidth)
+                        .fillMaxHeight()
+                        .shadow(4.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(railBg)
+                        .border(0.75.dp, railBorder, CircleShape)
+                        .drawMutedHatch(isMuted),
+                ) {
+                    if (clamped > 0.005f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(clamped)
+                                .clip(CircleShape)
+                                .background(activeTint),
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .offset(y = -thumbOffsetFromBottom)
+                        .size(knobSize)
+                        .shadow(6.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .padding((4f * scaleFactor).dp)
+                        .clip(CircleShape)
+                        .background(activeTint),
+                )
+            }
+        }
+
+        OverlaySliderStyle.HYPEROS -> {
+            // Xiaomi HyperOS: sleek squircle capsule with icon embedded inside the bottom
+            val corner = (20f * scaleFactor).dp
+            val shape = RoundedCornerShape(corner)
+            val trackBg = if (darkTheme) Color(0xCC262930) else Color(0xD9E4E7EE)
+            val rimBorder = if (darkTheme) Color(0x38FFFFFF) else Color(0x28000000)
+            val fillBg = when {
+                isMuted -> MaterialTheme.colorScheme.outlineVariant
+                useCustomAccent -> accentColor
+                darkTheme -> Color(0xFFF4F6FA)
+                else -> accentColor
+            }
+
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = physicsModifier
+                    .width(barWidth)
+                    .height(barHeight)
+                    .shadow(6.dp, shape)
+                    .clip(shape)
+                    .background(trackBg)
+                    .border(0.75.dp, rimBorder, shape)
+                    .drawMutedHatch(isMuted)
+                    .then(gestureModifier),
+            ) {
+                if (clamped > 0.005f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(clamped)
+                            .background(fillBg),
+                    )
+                }
+                if (embeddedBottomContent != null) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = (10f * scaleFactor).dp),
+                    ) {
+                        embeddedBottomContent(clamped >= 0.22f)
+                    }
+                }
+            }
+        }
+
+        OverlaySliderStyle.PIXEL -> {
+            // Android 15 / Material You: full stadium pill + solid dynamic primary fill + handle
+            val shape = CircleShape
+            val trackBg = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.90f)
+            val rimBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            val fillBg = if (isMuted) MaterialTheme.colorScheme.outlineVariant else accentColor
+
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = physicsModifier
+                    .width(barWidth)
+                    .height(barHeight)
+                    .shadow(6.dp, shape)
+                    .clip(shape)
+                    .background(trackBg)
+                    .border(0.75.dp, rimBorder, shape)
+                    .drawMutedHatch(isMuted)
+                    .then(gestureModifier),
+            ) {
+                if (clamped > 0.005f) {
+                    Box(
+                        contentAlignment = Alignment.TopCenter,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(clamped)
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = (14f * scaleFactor).dp,
+                                    topEnd = (14f * scaleFactor).dp,
+                                ),
+                            )
+                            .background(fillBg),
+                    ) {
+                        if (clamped >= 0.14f) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = (7f * scaleFactor).dp)
+                                    .width((14f * scaleFactor).dp)
+                                    .height((3f * scaleFactor).dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.72f)),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        OverlaySliderStyle.FROSTED_PILL -> {
+            // Minimal Control-Center Pill: smoky translucent dark glass capsule + crisp pearlescent white fill
+            val corner = (22f * scaleFactor).dp
+            val shape = RoundedCornerShape(corner)
+            val trackBg = Color(0x9E191C22)
+            val rimBorder = Color(0x52FFFFFF)
+            val fillBg = when {
+                isMuted -> Color(0x888C929E)
+                useCustomAccent -> accentColor
+                else -> Color(0xF5FFFFFF)
+            }
+
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = physicsModifier
+                    .width(barWidth)
+                    .height(barHeight)
+                    .shadow(7.dp, shape)
+                    .clip(shape)
+                    .background(trackBg)
+                    .border(1.dp, rimBorder, shape)
+                    .drawMutedHatch(isMuted)
+                    .then(gestureModifier),
+            ) {
+                if (clamped > 0.005f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(clamped)
+                            .background(fillBg),
+                    )
+                }
+                if (embeddedBottomContent != null) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = (10f * scaleFactor).dp),
+                    ) {
+                        embeddedBottomContent(clamped >= 0.22f)
+                    }
+                }
+            }
+        }
+
+        OverlaySliderStyle.CRYSTAL_GLASS -> {
+            // Frosted Crystal Glass: translucent luminous tube + 1.2dp ice rim + specular left streak
+            val corner = (22f * scaleFactor).dp
+            val shape = RoundedCornerShape(corner)
+            val glassTrack = Brush.verticalGradient(
+                listOf(
+                    Color(0x52FFFFFF),
+                    accentColor.copy(alpha = 0.16f),
+                    Color(0x47FFFFFF),
+                ),
+            )
+            val glassBorder = Brush.verticalGradient(
+                listOf(
+                    Color(0xB8FFFFFF),
+                    accentColor.copy(alpha = 0.45f),
+                    Color(0x99FFFFFF),
+                ),
+            )
+            val liquidBrush = if (isMuted) {
+                Brush.verticalGradient(listOf(Color(0x779AA4B2), Color(0x55757E8A)))
+            } else {
+                Brush.verticalGradient(
+                    listOf(
+                        lerpColor(Color.White, accentColor, 0.45f).copy(alpha = 0.88f),
+                        accentColor.copy(alpha = 0.85f),
+                    ),
+                )
+            }
+
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = physicsModifier
+                    .width(barWidth)
+                    .height(barHeight)
+                    .shadow(5.dp, shape)
+                    .clip(shape)
+                    .background(if (darkTheme) Color(0x44101B29) else Color(0x3820344A))
+                    .background(glassTrack)
+                    .border(1.2.dp, glassBorder, shape)
+                    .drawMutedHatch(isMuted)
+                    .then(gestureModifier),
+            ) {
+                if (clamped > 0.005f) {
+                    Box(
+                        contentAlignment = Alignment.TopCenter,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(clamped)
+                            .background(liquidBrush),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height((2.2f * scaleFactor).dp)
+                                .background(Color.White.copy(alpha = 0.85f)),
+                        )
+                    }
+                }
+                // Specular glass highlight stripe along the left edge
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(
+                            start = (5f * scaleFactor).dp,
+                            top = (14f * scaleFactor).dp,
+                            bottom = (14f * scaleFactor).dp,
+                        )
+                        .width((3.5f * scaleFactor).dp)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.62f),
+                                    Color.White.copy(alpha = 0.16f),
+                                    Color.White.copy(alpha = 0.42f),
+                                ),
+                            ),
+                        ),
+                )
+            }
+        }
+
+        OverlaySliderStyle.LED_EQUALIZER -> {
+            // Hi-Fi 10-segment LED Equalizer: stacked discrete glowing meter bars
+            val segmentCount = 10
+            val litCount = if (isMuted || clamped <= 0.005f) {
+                0
+            } else {
+                (clamped * segmentCount).roundToInt().coerceIn(1, segmentCount)
+            }
+            val outerCorner = (16f * scaleFactor).dp
+            val outerShape = RoundedCornerShape(outerCorner)
+
+            Box(
+                modifier = physicsModifier
+                    .width(barWidth)
+                    .height(barHeight)
+                    .shadow(6.dp, outerShape)
+                    .clip(outerShape)
+                    .background(Color(0xC812151C))
+                    .border(0.9.dp, Color(0x42FFFFFF), outerShape)
+                    .drawMutedHatch(isMuted)
+                    .padding(horizontal = (6f * scaleFactor).dp, vertical = (7f * scaleFactor).dp)
+                    .then(gestureModifier),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy((3.5f * scaleFactor).dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    for (seg in (segmentCount - 1) downTo 0) {
+                        val isLit = seg < litCount
+                        val segColor = when {
+                            !isLit -> Color(0x36FFFFFF)
+                            useCustomAccent -> lerpColor(
+                                secondaryGradientColor,
+                                accentColor,
+                                seg.toFloat() / (segmentCount - 1),
+                            )
+                            seg >= 8 -> Color(0xFFFF6B4A) // Warm peak amber-coral
+                            seg >= 5 -> Color(0xFFFFC845) // Golden-yellow mid-high
+                            seg >= 2 -> Color(0xFF38E59B) // Emerald hi-fi green
+                            else -> Color(0xFF28D5FF)     // Cool cyan base
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .clip(RoundedCornerShape((3.5f * scaleFactor).dp))
+                                .background(segColor),
+                        )
+                    }
+                }
+            }
+        }
+
+        OverlaySliderStyle.CYBER_NEON -> {
+            // Cyber Neon: dark obsidian chamber + glowing plasma core + laser cap
+            val corner = (14f * scaleFactor).dp
+            val shape = RoundedCornerShape(corner)
+            val topColor = if (useCustomAccent) accentColor else Color(0xFF00F0FF)
+            val midColor = if (useCustomAccent) lerpColor(accentColor, secondaryGradientColor, 0.5f) else Color(0xFF8B5CF6)
+            val botColor = if (useCustomAccent) secondaryGradientColor else Color(0xFFFF2E97)
+
+            val borderBrush = Brush.verticalGradient(
+                if (isMuted) listOf(Color(0x668892A0), Color(0x44525B68))
+                else listOf(topColor, midColor, botColor),
+            )
+            val coreBrush = if (isMuted) {
+                Brush.verticalGradient(listOf(Color(0x775A6270), Color(0x663B414D)))
+            } else {
+                Brush.verticalGradient(listOf(topColor, midColor, botColor))
+            }
+
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = physicsModifier
+                    .width(barWidth)
+                    .height(barHeight)
+                    .shadow(8.dp, shape)
+                    .clip(shape)
+                    .background(Color(0xD90C0E18))
+                    .border(1.3.dp, borderBrush, shape)
+                    .drawMutedHatch(isMuted)
+                    .padding((3f * scaleFactor).dp)
+                    .clip(RoundedCornerShape((11f * scaleFactor).dp))
+                    .then(gestureModifier),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.SpaceEvenly,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    repeat(5) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.55f)
+                                .height(1.dp)
+                                .background(topColor.copy(alpha = 0.18f)),
+                        )
+                    }
+                }
+
+                if (clamped > 0.005f) {
+                    Box(
+                        contentAlignment = Alignment.TopCenter,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(clamped)
+                            .background(coreBrush),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height((2.6f * scaleFactor).dp)
+                                .background(Color.White.copy(alpha = 0.92f)),
+                        )
+                    }
+                }
+            }
+        }
+
+        OverlaySliderStyle.SIGNATURE -> {
+            // SoundMixer Signature: dual-tone gradient liquid + subtle 25/50/75% gauge ticks
+            val corner = (22f * scaleFactor).dp
+            val shape = RoundedCornerShape(corner)
+            val trackBg = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.88f)
+            val rimBorder = accentColor.copy(alpha = 0.42f)
+            val fillBrush = if (isMuted) {
+                Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.outlineVariant,
+                        MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                )
+            } else {
+                Brush.verticalGradient(
+                    listOf(accentColor, secondaryGradientColor),
+                )
+            }
+
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = physicsModifier
+                    .width(barWidth)
+                    .height(barHeight)
+                    .shadow(6.dp, shape)
+                    .clip(shape)
+                    .background(trackBg)
+                    .border(0.9.dp, rimBorder, shape)
+                    .drawMutedHatch(isMuted)
+                    .then(gestureModifier),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.SpaceEvenly,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    repeat(3) {
+                        Box(
+                            modifier = Modifier
+                                .width((14f * scaleFactor).dp)
+                                .height(1.dp)
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f)),
+                        )
+                    }
+                }
+
+                if (clamped > 0.005f) {
+                    Box(
+                        contentAlignment = Alignment.TopCenter,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(clamped)
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = (12f * scaleFactor).dp,
+                                    topEnd = (12f * scaleFactor).dp,
+                                ),
+                            )
+                            .background(fillBrush),
+                    ) {
+                        if (clamped >= 0.12f) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = (5f * scaleFactor).dp)
+                                    .width((18f * scaleFactor).dp)
+                                    .height((3f * scaleFactor).dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.72f)),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.drawMutedHatch(isMuted: Boolean): Modifier {
+    if (!isMuted) return this
+    return drawWithContent {
+        drawContent()
+        val spacing = 9.dp.toPx()
+        val stroke = 1.6.dp.toPx()
+        val stripeColor = Color(0x3DFFFFFF)
+        val diag = size.width + size.height
+        var offset = -size.height
+        while (offset < diag) {
+            drawLine(
+                color = stripeColor,
+                start = Offset(offset, size.height),
+                end = Offset(offset + size.height, 0f),
+                strokeWidth = stroke,
+            )
+            offset += spacing
+        }
+    }
+}
+
+private fun detentForFraction(fraction: Float): Int? {
+    val pct = (fraction * 100f).roundToInt()
+    return when {
+        pct == 0 -> 0
+        pct in 24..26 -> 25
+        pct in 49..51 -> 50
+        pct in 74..76 -> 75
+        pct == 100 -> 100
+        else -> null
+    }
+}
+
+private fun lerpColor(start: Color, end: Color, t: Float): Color {
+    val c = t.coerceIn(0f, 1f)
+    return Color(
+        red = start.red + (end.red - start.red) * c,
+        green = start.green + (end.green - start.green) * c,
+        blue = start.blue + (end.blue - start.blue) * c,
+        alpha = start.alpha + (end.alpha - start.alpha) * c,
+    )
+}

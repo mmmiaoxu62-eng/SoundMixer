@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">音衡</string>
+    <string name="app_subtitle">应用音量合成器</string>
+
+    <!-- Tabs -->
+    <string name="tab_mixer">混音台</string>
+    <string name="tab_library">应用库</string>
+    <string name="tab_settings">设置</string>
+
+    <!-- Top bar & reset -->
+    <string name="action_reset_all">一键重置</string>
+    <string name="action_refresh">刷新</string>
+    <string name="action_more_options">更多选项</string>
+    <string name="reset_dialog_title">还原全部音量与音频焦点？</string>
+    <string name="reset_dialog_message">此操作将会：\n1. 将所有活跃应用的独立音量恢复为 100%% 并释放实验性音效衰减；\n2. 清除已保存的 %1$d 项应用音量记忆；\n3. 将 %2$d 个修改过「禁止抢焦点」的应用全部恢复为系统默认行为。</string>
+    <string name="action_confirm_reset">确认重置</string>
+    <string name="action_cancel">取消</string>
+    <string name="snackbar_reset_done">已还原全部应用音量与音频焦点设置</string>
+    <string name="snackbar_reset_partial_focus">本地音量记忆已清除；但因 Shizuku 未连接，仍有 %1$d 个应用的音频焦点待连接后再点重置</string>
+    <string name="snackbar_focus_updated_on">已为「%1$s」开启允许同时发声</string>
+    <string name="snackbar_focus_updated_off">已为「%1$s」恢复默认音频焦点</string>
+    <string name="snackbar_focus_failed">修改「%1$s」音频焦点失败，请确认 Shizuku 已连接</string>
+    <string name="snackbar_a11y_auto_enabled">已通过 Shizuku 自动开启无障碍服务</string>
+    <string name="snackbar_a11y_auto_fallback">系统限制自动写入，已为你跳转系统无障碍设置</string>
+    <string name="snackbar_scene_applied">已应用场景「%1$s」</string>
+    <string name="snackbar_scene_saved">已保存自定义场景「%1$s」</string>
+    <string name="snackbar_scene_deleted">已删除场景「%1$s」</string>
+    <string name="snackbar_update_up_to_date">当前已是最新版本（v%1$s）</string>
+    <string name="snackbar_update_error">检查更新失败：%1$s</string>
+
+    <!-- Shizuku status banner -->
+    <string name="shizuku_status_connected">Shizuku 已连接（UID %1$d）</string>
+    <string name="shizuku_status_connecting">正在连接 Shizuku 音频引擎…</string>
+    <string name="shizuku_status_permission_needed">需要 Shizuku 授权才能调节各应用音量</string>
+    <string name="shizuku_status_not_running">Shizuku 未运行，请先通过无线调试启动 Shizuku</string>
+    <string name="shizuku_status_not_installed">未检测到 Shizuku，请先安装并启动 Shizuku</string>
+    <string name="shizuku_status_error">Shizuku 连接异常：%1$s</string>
+    <string name="action_grant_shizuku">立即授权</string>
+    <string name="action_open_shizuku">打开 Shizuku</string>
+    <string name="action_reconnect">重试连接</string>
+
+    <!-- System volume card -->
+    <string name="system_volume_title">系统总音量</string>
+    <string name="system_volume_expand">展开 4 路</string>
+    <string name="system_volume_collapse">收起</string>
+    <string name="stream_media">媒体</string>
+    <string name="stream_voice_call">通话</string>
+    <string name="stream_ring">铃声</string>
+    <string name="stream_alarm">闹钟</string>
+
+    <!-- Active mixer tab -->
+    <string name="section_active_apps">当前发声应用（%1$d）</string>
+    <string name="empty_active_title">当前没有应用在播放音频</string>
+    <string name="empty_active_desc">打开音乐、视频或游戏开始播放后，这里会实时显示并支持独立调音；你也可以先去「应用库」提前预设音量。</string>
+    <string name="empty_shizuku_desc">请先完成顶部 Shizuku 启动与授权，即可接管各应用独立音量。</string>
+
+    <!-- Active app card details -->
+    <string name="badge_playing">播放中</string>
+    <string name="badge_paused">已暂停</string>
+    <string name="badge_idle">活跃会话</string>
+    <string name="badge_native_limited">原生音频流 · 可能不受控</string>
+    <string name="badge_dynamics_active">实验性衰减生效中</string>
+    <string name="badge_focus_ignored">允许同时发声</string>
+    <string name="badge_session_count">%1$d 路音频</string>
+    <string name="label_mute">静音</string>
+    <string name="label_unmute">取消静音</string>
+    <string name="label_allow_simultaneous">允许同时发声（禁止抢焦点）</string>
+    <string name="label_dynamics_fallback">实验性底层衰减（DynamicsProcessing）</string>
+    <string name="desc_native_limited_hint">该应用使用了 %1$s 底层音频引擎，系统 PlayerProxy 可能忽略外部音量指令。可尝试开启下方实验性衰减兜底。</string>
+    <string name="desc_dynamics_hint">通过绑定音频会话 ID 的 DynamicsProcessing 输入增益进行衰减，部分独占 MMAP 模式游戏仍可能无效。</string>
+    <string name="action_advanced_options">高级选项</string>
+    <string name="action_reset_app">恢复默认</string>
+
+    <!-- App library tab -->
+    <string name="search_apps_hint">搜索应用名称或包名…</string>
+    <string name="filter_customized_only">仅看已配置 (%1$d)</string>
+    <string name="filter_show_system">显示系统应用</string>
+    <string name="label_saved_volume">预设音量：%1$d%%</string>
+    <string name="label_saved_muted">已设为静音</string>
+    <string name="label_default_volume">系统默认（100%）</string>
+    <string name="empty_library_search">没有匹配的应用</string>
+    <string name="loading_apps">正在加载已安装应用…</string>
+
+    <!-- Engine display names -->
+    <string name="engine_audiotrack">AudioTrack</string>
+    <string name="engine_mediaplayer">MediaPlayer</string>
+    <string name="engine_soundpool">SoundPool</string>
+    <string name="engine_opensles">OpenSL ES</string>
+    <string name="engine_aaudio">AAudio</string>
+    <string name="engine_hw_source">硬件直通</string>
+    <string name="engine_unknown">未知引擎</string>
+
+    <!-- Accessibility floating volume-key overlay & Quick Settings Tile -->
+    <string name="tile_mixer_label">音衡混音</string>
+    <string name="accessibility_service_label">音衡 · 音量键悬浮混音面板</string>
+    <string name="accessibility_service_description">仅用于监听实体音量键及当前前台应用包名，在屏幕右侧弹出竖向多应用混音栏。不读取屏幕文字，锁屏与通话时自动放行。</string>
+    <string name="overlay_open_app">打开音衡主界面</string>
+    <string name="action_close">关闭</string>
+    <string name="overlay_cycle_ringer_mode">切换响铃/震动/静音</string>
+    <string name="overlay_expand_streams">展开全部系统音量（铃声/闹钟/通话）</string>
+    <string name="overlay_collapse_streams">收起额外系统音量</string>
+    <string name="overlay_shizuku_not_ready">Shizuku 未就绪，请点底部齿轮打开音衡授权</string>
+    <string name="overlay_no_active_apps">当前无应用正在发声，系统音量仍可正常调节</string>
+
+    <!-- Concise Guide & Settings Tab -->
+    <string name="action_guide_and_overlay">使用指南</string>
+    <string name="action_open_quick_guide">查看 30 秒快速上手指南</string>
+    <string name="guide_sheet_title">使用指南与常见问题</string>
+    <string name="overlay_card_title">实体音量键竖向混音栏</string>
+    <string name="label_overlay_style">滑块视觉风格</string>
+    <string name="desc_overlay_style_gallery">实时动态图例预览，上方可直接拖动试手感</string>
+    <string name="hint_drag_playground">直接上下拖动预览条体验按压变宽、边界拉伸与刻度震动</string>
+    <string name="action_preview_mute">静音预览</string>
+    <string name="action_preview_unmute">恢复预览</string>
+    <string name="label_overlay_theme_mode">侧边栏外观</string>
+    <string name="theme_mode_system">跟随系统</string>
+    <string name="theme_mode_dark">始终深色</string>
+    <string name="theme_mode_light">始终浅色</string>
+    <string name="label_overlay_accent_palette">强调色</string>
+    <string name="accent_wallpaper">跟随壁纸</string>
+    <string name="style_mixer_console">调音台推子</string>
+    <string name="style_signature">音衡渐变</string>
+    <string name="style_liquid_wave">液态波浪</string>
+    <string name="style_ios_control">iOS 控制中心</string>
+    <string name="style_pixel">原生 Pixel</string>
+    <string name="style_hyperos">澎湃 OS</string>
+    <string name="style_oneui">三星 One UI</string>
+    <string name="style_ultra_slim">极细线</string>
+    <string name="style_dot_matrix">点阵胶囊</string>
+    <string name="style_frosted_pill">极简白瓷</string>
+    <string name="style_crystal_glass">冰晶玻璃</string>
+    <string name="style_led_equalizer">律动灯柱</string>
+    <string name="style_cyber_neon">赛博霓虹</string>
+    <string name="style_desc_mixer_console">招牌 · 金属推子帽</string>
+    <string name="style_desc_signature">双色渐变 · 刻度液面</string>
+    <string name="style_desc_liquid_wave">动态水波 · 随量起伏</string>
+    <string name="style_desc_ios_control">宽润圆角 · 阻尼拉伸</string>
+    <string name="style_desc_pixel">Material You 胶囊</string>
+    <string name="style_desc_hyperos">极简圆矩 · 内嵌图标</string>
+    <string name="style_desc_oneui">纤细竖轨 · 圆形旋钮</string>
+    <string name="style_desc_ultra_slim">零遮挡 · 极简光点</string>
+    <string name="style_desc_dot_matrix">柔光点阵 · 呼吸层次</string>
+    <string name="style_desc_frosted_pill">烟熏透槽 · 纯白柱体</string>
+    <string name="style_desc_crystal_glass">高光棱边 · 透亮玻璃</string>
+    <string name="style_desc_led_equalizer">十段分格 · Hi-Fi 电平</string>
+    <string name="style_desc_cyber_neon">青紫流光 · 激光顶线</string>
+    <string name="label_overlay_position">贴边与上下位置</string>
+    <string name="desc_overlay_position_current">当前：%1$s · 垂直位置 %2$d%%</string>
+    <string name="section_behavior_and_protection">交互手感与后台保护</string>
+    <string name="label_use_app_icon_accent">按应用图标自动取色</string>
+    <string name="desc_use_app_icon_accent">各应用滑块自动匹配自身主色（如网易云红、B 站粉），仅缓存 4 字节色值几乎零内存。</string>
+    <string name="label_enable_haptics" formatted="false">刻度触感震动（25% / 50% / 75% / 100%）</string>
+    <string name="desc_enable_haptics">拖动侧边栏滑块经过四分位刻度或边界时给予细腻机械微震反馈。</string>
+    <string name="section_danger_reset_title">安全还原全部设置</string>
+    <string name="section_danger_reset_desc">恢复所有应用 100% 音量、清空预设并还原全部音频焦点权限</string>
+
+    <!-- Scene presets -->
+    <string name="section_scene_presets">一键场景预设</string>
+    <string name="action_save_current_scene">保存当前</string>
+    <string name="action_save">保存</string>
+    <string name="action_delete">删除</string>
+    <string name="scene_builtin_stealth">摸鱼静音</string>
+    <string name="scene_builtin_night">睡前助眠</string>
+    <string name="scene_builtin_restore">全量恢复</string>
+    <string name="scene_save_dialog_title">保存为自定义场景</string>
+    <string name="scene_save_dialog_desc">将打包当前 %1$d 个活跃或已配置应用的独立音量、静音与允许同时发声设置，后续可一键切换。</string>
+    <string name="scene_name_hint">如：听歌开黑、看剧挂机…</string>
+    <string name="scene_pick_icon">选择图标</string>
+    <string name="scene_icon_tune">混音</string>
+    <string name="scene_icon_game">游戏</string>
+    <string name="scene_icon_music">听歌</string>
+    <string name="scene_icon_bedtime">睡前</string>
+    <string name="scene_icon_mute">静音</string>
+    <string name="scene_icon_work">办公</string>
+    <string name="scene_include_media_volume">同时记住当前系统媒体音量（%1$d%%）</string>
+    <string name="scene_delete_title">删除自定义场景？</string>
+    <string name="scene_delete_message">确定删除场景「%1$s」吗？不会影响已应用到系统的音量。</string>
+
+    <!-- Auto-dismiss timeout & GitHub auto-update -->
+    <string name="label_auto_dismiss_delay">自动收起时长</string>
+    <string name="desc_auto_dismiss_delay">无操作后悬浮侧边栏自动滑出收起并释放内存的等待时间</string>
+    <string name="section_update_title">版本与自动更新</string>
+    <string name="label_current_version">当前版本：v%1$s · GitHub Releases</string>
+    <string name="label_auto_check_updates">启动时自动检查更新</string>
+    <string name="desc_auto_check_updates">每隔 12 小时静默查询一次 GitHub 最新发布版，发现新版弹窗提示下载安装。</string>
+    <string name="action_check_update">检查更新</string>
+    <string name="update_checking">检查中…</string>
+    <string name="action_update_to">升级 %1$s</string>
+    <string name="action_open_github">GitHub 仓库</string>
+    <string name="update_dialog_title">发现新版本 %1$s</string>
+    <string name="update_downloading">正在下载安装包…</string>
+    <string name="update_need_install_permission">请在刚刚打开的系统页面允许「音衡」安装未知应用，返回后再点下方「立即安装」。</string>
+    <string name="update_error_detail">更新遇到问题：%1$s（可点「打开发布页」手动下载）</string>
+    <string name="action_download_update">立即下载更新</string>
+    <string name="action_cancel_download">取消下载</string>
+    <string name="action_install_now">立即安装</string>
+    <string name="action_open_release_page">打开发布页</string>
+    <string name="action_ignore_version">忽略此版本</string>
+    <string name="action_later">稍后再说</string>
+    <string name="side_left">靠左侧</string>
+    <string name="side_right">靠右侧</string>
+    <string name="pos_top">偏上</string>
+    <string name="pos_bottom">偏下</string>
+    <string name="label_exclude_from_recents">从最近任务隐藏（防一键清理误杀）</string>
+    <string name="desc_exclude_from_recents">切出音衡后不显示在多任务卡片中，防止随手清后台关掉无障碍服务；点桌面图标可随时重新打开。建议同时在系统应用设置里开启「允许自启动」与「无限制电池」。</string>
+    <string name="action_enable_accessibility">去开启</string>
+    <string name="action_reopen_accessibility">重新开关</string>
+    <string name="action_auto_enable_accessibility">一键开启</string>
+    <string name="action_auto_repair_accessibility">一键拉活</string>
+    <string name="action_test_overlay">立即测试弹出</string>
+    <string name="action_manage_accessibility">系统无障碍设置</string>
+    <string name="label_volume_key_foreground_app" formatted="false">音量键优先调当前前台应用（±5%）</string>
+    <string name="desc_volume_key_foreground_app">关闭时，按音量键仅弹出极简媒体单条，点「…」展开各应用与铃声/闹钟/通话；开启后，按音量键直接调节并展示当前前台应用，背景音乐不受影响。</string>
+    <string name="overlay_card_desc_disabled">连上 Shizuku 后可点右侧「一键开启」自动启用无障碍（免手动受限设置）。也可在系统下拉控制中心添加「音衡混音」快捷磁贴零常驻呼出。</string>
+    <string name="overlay_card_desc_stalled">系统设置已勾选无障碍，但后台服务当前未运行。点右侧「一键拉活」可自动重启无障碍服务，同时建议把音衡电池策略设为「无限制」。</string>
+    <string name="overlay_card_desc_enabled">透明竖向混音栏运行中！按侧边音量键即可弹出贴边悬浮滑块（点「…」展开更多音量，4.5 秒无操作自动收起并释放内存）。</string>
+    <string name="overlay_last_error">最近一次悬浮窗异常：%1$s</string>
+    <string name="guide_quick_steps_header">30 秒快速上手</string>
+    <string name="guide_step1_title">激活并授权 Shizuku（重启后只需一次）</string>
+    <string name="guide_step1_desc">在 Shizuku 通过无线调试点「启动」，再回音衡点一次授权。手机不重启时无需每次打开 Shizuku。</string>
+    <string name="guide_step2_title">按比例独立调音 &amp; 多应用同时发声</string>
+    <string name="guide_step2_desc" formatted="false">单应用滑块是当前「媒体总音量」的缩放比例，可点 25%/50%/100% 快速切换。展开卡片或在「应用库」开启「允许同时发声」，即可边听歌边玩游戏不互停。</string>
+    <string name="guide_step3_title">随时一键安全还原</string>
+    <string name="guide_step3_desc">右上角「一键重置」会将所有应用音量恢复 100%，并自动回滚所有改过的音频焦点权限，不留系统残留。</string>
+    <string name="guide_faq_header">常见问题（点击展开）</string>
+    <string name="faq_q1">为什么少数大型游戏调滑块没反应？</string>
+    <string name="faq_a1">部分游戏走 AAudio 独占或 OpenSL ES 底层音频引擎，会绕过系统代理。可展开对应应用卡片，开启「实验性底层衰减（DynamicsProcessing）」尝试兜底。</string>
+    <string name="faq_q2">为什么重启手机后连不上 Shizuku？</string>
+    <string name="faq_a2">免 Root 模式下重启会清掉底层 shell 进程，只需重新打开 Shizuku 点一次「启动」即可；建议把 Shizuku 的电池策略设为「不受限制」减少后台被杀。</string>
+    <string name="faq_q3">应用库列表为空怎么办？</string>
+    <string name="faq_a3">连上 Shizuku 后音衡会自动通过特权接口兜底拉取全部应用；若仍不完整，也可在系统权限里允许音衡「读取应用列表」后点右上角刷新。</string>
+</resources>
