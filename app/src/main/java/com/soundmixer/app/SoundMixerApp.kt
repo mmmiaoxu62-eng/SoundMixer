@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ComponentCallbacks2
 import com.soundmixer.app.audio.AudioPlaybackReflect
 import com.soundmixer.app.audio.SystemVolumeController
+import com.soundmixer.app.data.CustomSliderAssets
 import com.soundmixer.app.data.InstalledAppsLoader
 import com.soundmixer.app.data.MixerPreferencesStore
 import com.soundmixer.app.data.MixerRepository
@@ -29,6 +30,7 @@ class SoundMixerApp : Application() {
         shizukuBridge = ShizukuBridge(this)
         systemVolumeController = SystemVolumeController(this)
         val preferencesStore = MixerPreferencesStore(this)
+        val customSliderAssets = CustomSliderAssets(this)
         val installedAppsLoader = InstalledAppsLoader(
             context = this,
             shizukuAppsProvider = shizukuBridge::getInstalledApplicationsViaShizuku,
@@ -40,6 +42,7 @@ class SoundMixerApp : Application() {
             systemVolumeController = systemVolumeController,
             preferencesStore = preferencesStore,
             installedAppsLoader = installedAppsLoader,
+            customSliderAssets = customSliderAssets,
         )
 
         // Clean any previously downloaded update APK from cache off the main thread

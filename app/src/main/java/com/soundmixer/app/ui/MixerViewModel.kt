@@ -2,7 +2,9 @@ package com.soundmixer.app.ui
 
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -11,6 +13,8 @@ import com.soundmixer.app.BuildConfig
 import com.soundmixer.app.audio.AudioPlaybackReflect
 import com.soundmixer.app.audio.SystemAudioStream
 import com.soundmixer.app.data.AppAudioRule
+import com.soundmixer.app.data.CustomSliderConfig
+import com.soundmixer.app.data.DrawingStroke
 import com.soundmixer.app.data.InstalledAppInfo
 import com.soundmixer.app.data.MixerRepository
 import com.soundmixer.app.data.OverlayAccentPreset
@@ -52,6 +56,7 @@ class MixerViewModel(
         val showSystemApps: Boolean = false,
         val showResetConfirmDialog: Boolean = false,
         val showGuideSheet: Boolean = false,
+        val showCustomStudio: Boolean = false,
         val isAccessibilityEnabledInSettings: Boolean = false,
     )
 
@@ -96,6 +101,7 @@ class MixerViewModel(
 
     private data class ExtraSnapshot(
         val customScenes: List<VolumeScene>,
+        val customSliderConfig: CustomSliderConfig,
         val autoCheckUpdates: Boolean,
         val updateUiState: UpdateUiState,
     )
@@ -128,10 +134,11 @@ class MixerViewModel(
 
     private val extraFlow = combine(
         repository.customScenes,
+        repository.customSliderConfig,
         repository.autoCheckUpdates,
         updateState,
-    ) { scenes, autoCheck, upd ->
-        ExtraSnapshot(scenes, autoCheck, upd)
+    ) { scenes, customSlider, autoCheck, upd ->
+        ExtraSnapshot(scenes, customSlider, autoCheck, upd)
     }
 
     val uiState: StateFlow<MixerUiState> = combine(
@@ -197,11 +204,13 @@ class MixerViewModel(
             focusModifiedCount = focusCount,
             showResetConfirmDialog = ctrl.showResetConfirmDialog,
             showGuideSheet = ctrl.showGuideSheet,
+            showCustomStudio = ctrl.showCustomStudio,
             isAccessibilityRunning = aux.accessibilityRunning,
             isAccessibilityEnabledInSettings = aux.accessibilityRunning || ctrl.isAccessibilityEnabledInSettings,
             isVolumeKeyOverlayEnabled = aux.volumeKeyOverlayEnabled,
             isVolumeKeyForegroundApp = aux.volumeKeyForegroundApp,
             overlayAppearance = aux.overlayAppearance,
+            customSliderConfig = extra.customSliderConfig,
             overlayLastError = aux.overlayLastError,
             customScenes = extra.customScenes,
             autoCheckUpdates = extra.autoCheckUpdates,
@@ -574,6 +583,66 @@ class MixerViewModel(
             repository.setOverlayAutoDismissMs(delayMs)
         }
     }
+
+    // --- Custom Slider Studio ---
+
+    fun onOpenCustomStudio() {
+        controls.update { it.copy(showCustomStudio = true) }
+    }
+
+    fun onDismissCustomStudio() {
+        controls.update { it.copy(showCustomStudio = false) }
+    }
+
+    fun onUpdateCustomSliderConfig(config: CustomSliderConfig) {
+        viewModelScope.launch {
+            repository.setCustomSliderConfig(config)
+        }
+    }
+
+    fun onImportCustomPhoto(uri: Uri) {
+        viewModelScope.launch {
+            val ok = repository.importCustomSliderPhoto(uri)
+            if (ok) {
+                _events.tryEmit(MixerUiEvent.CustomPhotoImported)
+            } else {
+                _events.tryEmit(MixerUiEvent.CustomPhotoImportFailed)
+            }
+        }
+    }
+
+    fun onClearCustomPhoto() {
+        viewModelScope.launch {
+            repository.clearCustomSliderPhoto()
+        }
+    }
+
+    fun onSaveCustomDrawing(strokes: List<DrawingStroke>, keepExistingBase: Boolean) {
+        viewModelScope.launch {
+            val ok = repository.saveCustomSliderDrawing(strokes, keepExistingBase)
+            if (ok) {
+                _events.tryEmit(MixerUiEvent.CustomDrawingSaved)
+            }
+        }
+    }
+
+    fun onClearCustomDrawing() {
+        viewModelScope.launch {
+            repository.clearCustomSliderDrawing()
+        }
+    }
+
+    fun onResetCustomSliderConfig() {
+        viewModelScope.launch {
+            repository.resetCustomSliderConfig()
+        }
+    }
+
+    suspend fun loadCustomPhotoBitmap(version: Long): Bitmap? =
+        repository.loadCustomPhotoBitmap(version)
+
+    suspend fun loadCustomDrawingBitmap(version: Long): Bitmap? =
+        repository.loadCustomDrawingBitmap(version)
 
     fun onAutoEnableAccessibility(context: Context) {
         viewModelScope.launch {

@@ -8,8 +8,8 @@ import org.junit.Test
 class OverlayAppearanceConfigTest {
 
     @Test
-    fun styleFromKeyParsesAllThirteenKnownStylesAndFallsBackToMixerConsole() {
-        assertEquals(13, OverlaySliderStyle.entries.size)
+    fun styleFromKeyParsesAllFourteenKnownStylesAndFallsBackToMixerConsole() {
+        assertEquals(14, OverlaySliderStyle.entries.size)
         OverlaySliderStyle.entries.forEach { style ->
             assertEquals(style, OverlaySliderStyle.fromKey(style.storageKey))
         }
@@ -22,6 +22,7 @@ class OverlayAppearanceConfigTest {
         assertTrue(OverlaySliderStyle.HYPEROS.embedsBottomIcon)
         assertTrue(OverlaySliderStyle.FROSTED_PILL.embedsBottomIcon)
         assertTrue(OverlaySliderStyle.IOS_CONTROL.embedsBottomIcon)
+        assertFalse(OverlaySliderStyle.CUSTOM.embedsBottomIcon)
         assertFalse(OverlaySliderStyle.MIXER_CONSOLE.embedsBottomIcon)
         assertFalse(OverlaySliderStyle.SIGNATURE.embedsBottomIcon)
         assertFalse(OverlaySliderStyle.LIQUID_WAVE.embedsBottomIcon)

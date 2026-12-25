@@ -2,7 +2,9 @@ package com.soundmixer.app.data
 
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import com.soundmixer.app.ActivePlayerDto
 import com.soundmixer.app.audio.SystemAudioStream
 import com.soundmixer.app.audio.SystemStreamVolume
@@ -43,6 +45,7 @@ class MixerRepository(
     val systemVolumeController: SystemVolumeController,
     private val preferencesStore: MixerPreferencesStore,
     private val installedAppsLoader: InstalledAppsLoader,
+    private val customSliderAssets: CustomSliderAssets,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -103,6 +106,69 @@ class MixerRepository(
         started = SharingStarted.Eagerly,
         initialValue = emptyList(),
     )
+
+    val customSliderConfig: StateFlow<CustomSliderConfig> = preferencesStore.customSliderConfigFlow.stateIn(
+        scope = scope,
+        started = SharingStarted.Eagerly,
+        initialValue = CustomSliderConfig(),
+    )
+
+    suspend fun setCustomSliderConfig(config: CustomSliderConfig) {
+        preferencesStore.setCustomSliderConfig(config)
+    }
+
+    suspend fun importCustomSliderPhoto(uri: Uri): Boolean {
+        val version = customSliderAssets.importPhotoFromUri(uri) ?: return false
+        val updated = customSliderConfig.value.copy(
+            photoEnabled = true,
+            photoVersion = version,
+        )
+        preferencesStore.setCustomSliderConfig(updated)
+        return true
+    }
+
+    suspend fun clearCustomSliderPhoto() {
+        customSliderAssets.clearPhoto()
+        val updated = customSliderConfig.value.copy(
+            photoEnabled = false,
+            photoVersion = System.currentTimeMillis(),
+        )
+        preferencesStore.setCustomSliderConfig(updated)
+    }
+
+    suspend fun saveCustomSliderDrawing(
+        strokes: List<DrawingStroke>,
+        keepExistingBase: Boolean,
+    ): Boolean {
+        val version = customSliderAssets.saveDrawingStrokes(strokes, keepExistingBase) ?: return false
+        val updated = customSliderConfig.value.copy(
+            drawingEnabled = true,
+            drawingVersion = version,
+        )
+        preferencesStore.setCustomSliderConfig(updated)
+        return true
+    }
+
+    suspend fun clearCustomSliderDrawing() {
+        customSliderAssets.clearDrawing()
+        val updated = customSliderConfig.value.copy(
+            drawingEnabled = false,
+            drawingVersion = System.currentTimeMillis(),
+        )
+        preferencesStore.setCustomSliderConfig(updated)
+    }
+
+    suspend fun resetCustomSliderConfig() {
+        customSliderAssets.clearPhoto()
+        customSliderAssets.clearDrawing()
+        preferencesStore.setCustomSliderConfig(CustomSliderConfig())
+    }
+
+    suspend fun loadCustomPhotoBitmap(version: Long): Bitmap? =
+        customSliderAssets.loadPhotoBitmap(version)
+
+    suspend fun loadCustomDrawingBitmap(version: Long): Bitmap? =
+        customSliderAssets.loadDrawingBitmap(version)
 
     val autoCheckUpdates: StateFlow<Boolean> = preferencesStore.autoCheckUpdatesFlow.stateIn(
         scope = scope,
@@ -296,6 +362,7 @@ class MixerRepository(
 
     fun trimBackgroundMemory(clearAppInfoCache: Boolean) {
         installedAppsLoader.trimCaches(clearAppInfo = clearAppInfoCache)
+        customSliderAssets.evictMemoryCache()
         if (clearAppInfoCache) {
             shizukuBridge.trimIdleProxies()
         }

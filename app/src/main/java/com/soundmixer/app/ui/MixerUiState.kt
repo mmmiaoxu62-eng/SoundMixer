@@ -1,6 +1,7 @@
 package com.soundmixer.app.ui
 
 import com.soundmixer.app.audio.SystemStreamVolume
+import com.soundmixer.app.data.CustomSliderConfig
 import com.soundmixer.app.data.OverlayAppearanceConfig
 import com.soundmixer.app.data.VolumeScene
 import com.soundmixer.app.shizuku.ShizukuStatus
@@ -69,11 +70,13 @@ data class MixerUiState(
     val focusModifiedCount: Int = 0,
     val showResetConfirmDialog: Boolean = false,
     val showGuideSheet: Boolean = false,
+    val showCustomStudio: Boolean = false,
     val isAccessibilityRunning: Boolean = false,
     val isAccessibilityEnabledInSettings: Boolean = false,
     val isVolumeKeyOverlayEnabled: Boolean = true,
     val isVolumeKeyForegroundApp: Boolean = false,
     val overlayAppearance: OverlayAppearanceConfig = OverlayAppearanceConfig(),
+    val customSliderConfig: CustomSliderConfig = CustomSliderConfig(),
     val overlayLastError: String? = null,
     val customScenes: List<VolumeScene> = emptyList(),
     val autoCheckUpdates: Boolean = true,
@@ -92,4 +95,7 @@ sealed interface MixerUiEvent {
     data class SceneDeleted(val sceneName: String) : MixerUiEvent
     data class UpdateUpToDate(val currentVersion: String) : MixerUiEvent
     data class UpdateError(val detail: String) : MixerUiEvent
+    data object CustomPhotoImported : MixerUiEvent
+    data object CustomPhotoImportFailed : MixerUiEvent
+    data object CustomDrawingSaved : MixerUiEvent
 }

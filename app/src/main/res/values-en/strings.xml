@@ -28,6 +28,9 @@
     <string name="snackbar_scene_deleted">Deleted scene "%1$s"</string>
     <string name="snackbar_update_up_to_date">Already on the latest version (v%1$s)</string>
     <string name="snackbar_update_error">Update check failed: %1$s</string>
+    <string name="snackbar_custom_photo_imported">Photo imported to your custom slider</string>
+    <string name="snackbar_custom_photo_failed">Failed to import photo, please try another image</string>
+    <string name="snackbar_custom_drawing_saved">Drawing saved to your custom slider</string>
 
     <!-- Shizuku status banner -->
     <string name="shizuku_status_connected">Shizuku Connected (UID %1$d)</string>
@@ -119,6 +122,7 @@
     <string name="theme_mode_light">Always Light</string>
     <string name="label_overlay_accent_palette">Accent Color</string>
     <string name="accent_wallpaper">Wallpaper</string>
+    <string name="style_custom">Custom DIY</string>
     <string name="style_mixer_console">Studio Fader</string>
     <string name="style_signature">SoundMixer</string>
     <string name="style_liquid_wave">Liquid Wave</string>
@@ -132,6 +136,7 @@
     <string name="style_crystal_glass">Crystal Glass</string>
     <string name="style_led_equalizer">LED Meter</string>
     <string name="style_cyber_neon">Cyber Neon</string>
+    <string name="style_desc_custom">Shape · Photo · Draw</string>
     <string name="style_desc_mixer_console">Signature · Metal Cap</string>
     <string name="style_desc_signature">Gradient · Tick Gauge</string>
     <string name="style_desc_liquid_wave">Living Wave Surface</string>
@@ -198,6 +203,57 @@
     <string name="action_open_release_page">Release Page</string>
     <string name="action_ignore_version">Skip Version</string>
     <string name="action_later">Later</string>
+
+    <!-- Custom Slider Studio -->
+    <string name="action_open_custom_studio">DIY Studio</string>
+    <string name="custom_studio_title">Custom Slider Studio</string>
+    <string name="action_reset_custom_slider">Reset Custom Slider</string>
+    <string name="action_apply_custom_style">Apply &amp; Done</string>
+    <string name="custom_studio_preview_percent">Live Preview · %1$d%%</string>
+    <string name="custom_studio_preview_hint">Drag the preview slider vertically to inspect shape, colors, photo reveal &amp; drawing layers</string>
+    <string name="custom_tab_shape">Shape</string>
+    <string name="custom_tab_color">Color</string>
+    <string name="custom_tab_photo">Photo</string>
+    <string name="custom_tab_draw">Draw</string>
+    <string name="custom_label_shape">Contour Shape</string>
+    <string name="custom_shape_rounded">Rounded</string>
+    <string name="custom_shape_chamfer">Chamfer</string>
+    <string name="custom_shape_wavy">Wavy</string>
+    <string name="custom_shape_notch">Tech Cut</string>
+    <string name="custom_label_width">Slider Width: %1$d dp</string>
+    <string name="custom_label_corner">Corner / Bevel: %1$d dp</string>
+    <string name="custom_label_border_width">Border Width: %1$.1f dp</string>
+    <string name="custom_label_indicator">Level Indicator</string>
+    <string name="custom_ind_glow_bar">Glow Bar</string>
+    <string name="custom_ind_gauge_ticks">Gauge Ticks</string>
+    <string name="custom_ind_knob">3D Knob</string>
+    <string name="custom_ind_none">Clean None</string>
+    <string name="custom_color_fill_top">Fill Top</string>
+    <string name="custom_color_fill_bottom">Fill Bottom</string>
+    <string name="custom_color_track">Track</string>
+    <string name="custom_color_border">Border</string>
+    <string name="custom_label_hue">Hue: %1$d°</string>
+    <string name="custom_label_saturation">Saturation: %1$d%%</string>
+    <string name="custom_label_brightness">Brightness: %1$d%%</string>
+    <string name="custom_label_track_alpha">Track Opacity: %1$d%%</string>
+    <string name="custom_photo_desc">Uses Android Photo Picker with zero gallery permissions. Downscaled cleanly and evicted from RAM when overlay closes.</string>
+    <string name="action_import_photo">Import Photo</string>
+    <string name="action_replace_photo">Replace Photo</string>
+    <string name="action_clear">Clear</string>
+    <string name="custom_label_enable_photo">Enable photo texture</string>
+    <string name="custom_label_image_mode">Display Mode</string>
+    <string name="custom_mode_fill_reveal">Reveal with Volume</string>
+    <string name="custom_mode_backdrop">Full Backdrop</string>
+    <string name="custom_mode_draw_overlay">Full Overlay</string>
+    <string name="custom_label_photo_alpha">Photo Opacity: %1$d%%</string>
+    <string name="custom_draw_canvas_hint">Draw directly with your finger</string>
+    <string name="custom_draw_saved_hint">Saved! Keep drawing to layer more</string>
+    <string name="custom_tool_brush">Brush</string>
+    <string name="custom_tool_eraser">Eraser</string>
+    <string name="custom_label_brush_size">Brush Size: %1$d</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_save_drawing">Save &amp; Apply Drawing</string>
+    <string name="custom_label_enable_drawing">Show hand drawing</string>
     <string name="side_left">Left Edge</string>
     <string name="side_right">Right Edge</string>
     <string name="pos_top">Higher</string>

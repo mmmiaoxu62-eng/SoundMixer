@@ -84,6 +84,10 @@ class MixerPreferencesStore(private val context: Context) {
         VolumeSceneCodec.decodeList(prefs[KEY_CUSTOM_SCENES_JSON])
     }
 
+    val customSliderConfigFlow: Flow<CustomSliderConfig> = context.mixerDataStore.data.map { prefs ->
+        CustomSliderCodec.decode(prefs[KEY_CUSTOM_SLIDER_JSON])
+    }
+
     val autoCheckUpdatesFlow: Flow<Boolean> = context.mixerDataStore.data.map { prefs ->
         prefs[KEY_AUTO_CHECK_UPDATES] ?: true
     }
@@ -172,6 +176,12 @@ class MixerPreferencesStore(private val context: Context) {
             val updated = VolumeSceneCodec.decodeList(prefs[KEY_CUSTOM_SCENES_JSON])
                 .filterNot { it.id == sceneId }
             prefs[KEY_CUSTOM_SCENES_JSON] = VolumeSceneCodec.encodeList(updated)
+        }
+    }
+
+    suspend fun setCustomSliderConfig(config: CustomSliderConfig) {
+        context.mixerDataStore.edit { prefs ->
+            prefs[KEY_CUSTOM_SLIDER_JSON] = CustomSliderCodec.encode(config)
         }
     }
 
@@ -303,6 +313,7 @@ class MixerPreferencesStore(private val context: Context) {
         private val KEY_OVERLAY_HAPTICS = booleanPreferencesKey("overlay_haptics")
         private val KEY_OVERLAY_AUTO_DISMISS_MS = longPreferencesKey("overlay_auto_dismiss_ms")
         private val KEY_CUSTOM_SCENES_JSON = stringPreferencesKey("custom_volume_scenes_json")
+        private val KEY_CUSTOM_SLIDER_JSON = stringPreferencesKey("custom_slider_config_json")
         private val KEY_AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         private val KEY_LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         private val KEY_IGNORED_UPDATE_VERSION = stringPreferencesKey("ignored_update_version")

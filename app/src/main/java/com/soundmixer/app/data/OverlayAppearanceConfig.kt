@@ -1,6 +1,8 @@
 package com.soundmixer.app.data
 
 enum class OverlaySliderStyle(val storageKey: String) {
+    /** User-crafted DIY slider: custom shape, colors, imported photo, and finger drawing. */
+    CUSTOM("custom"),
     /** Flagship studio console fader with dB tick scale & brushed metallic concave cap. */
     MIXER_CONSOLE("mixer_console"),
     /** SoundMixer signature dual-tone gradient liquid fader with 25/50/75% gauge ticks. */

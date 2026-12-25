@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
@@ -72,6 +73,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import com.soundmixer.app.BuildConfig
 import com.soundmixer.app.R
 import com.soundmixer.app.audio.SystemAudioStream
+import com.soundmixer.app.data.CustomSliderConfig
 import com.soundmixer.app.data.OverlayAccentPreset
 import com.soundmixer.app.data.OverlayAppearanceConfig
 import com.soundmixer.app.data.OverlayEdgeSide
@@ -108,9 +111,12 @@ import kotlin.math.sin
 @Composable
 fun SettingsTab(
     uiState: MixerUiState,
+    customPhoto: ImageBitmap?,
+    customDrawing: ImageBitmap?,
     onToggleVolumeKeyOverlay: (Boolean) -> Unit,
     onToggleVolumeKeyForegroundApp: (Boolean) -> Unit,
     onSelectOverlayStyle: (OverlaySliderStyle) -> Unit,
+    onOpenCustomStudio: () -> Unit,
     onSelectOverlaySide: (OverlayEdgeSide) -> Unit,
     onChangeOverlayVerticalPercent: (Int) -> Unit,
     onSelectOverlayThemeMode: (OverlayThemeMode) -> Unit,
@@ -317,6 +323,10 @@ fun SettingsTab(
                         accentSecondary = accentSecondary,
                         useCustomAccent = useCustomAccent,
                         enableHaptics = appearance.enableHaptics,
+                        customConfig = uiState.customSliderConfig,
+                        customPhoto = customPhoto,
+                        customDrawing = customDrawing,
+                        onOpenCustomStudio = onOpenCustomStudio,
                     )
 
                     Spacer(Modifier.height(14.dp))
@@ -364,14 +374,23 @@ fun SettingsTab(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     Spacer(Modifier.height(14.dp))
 
-                    // 13-Style 2-Column Live Animated Visual Gallery (isolated animation scope)
+                    // 14-Style 2-Column Live Animated Visual Gallery (isolated animation scope)
                     AnimatedStyleGalleryGrid(
                         selectedStyle = appearance.style,
                         darkTheme = previewDark,
                         accentPrimary = accentPrimary,
                         accentSecondary = accentSecondary,
                         useCustomAccent = useCustomAccent,
-                        onSelectStyle = onSelectOverlayStyle,
+                        customConfig = uiState.customSliderConfig,
+                        customPhoto = customPhoto,
+                        customDrawing = customDrawing,
+                        onSelectStyle = { style ->
+                            if (style == OverlaySliderStyle.CUSTOM && appearance.style == OverlaySliderStyle.CUSTOM) {
+                                onOpenCustomStudio()
+                            } else {
+                                onSelectOverlayStyle(style)
+                            }
+                        },
                     )
                 }
             }
@@ -714,6 +733,10 @@ private fun InteractiveSliderPlayground(
     accentSecondary: Color,
     useCustomAccent: Boolean,
     enableHaptics: Boolean,
+    customConfig: CustomSliderConfig,
+    customPhoto: ImageBitmap?,
+    customDrawing: ImageBitmap?,
+    onOpenCustomStudio: () -> Unit,
 ) {
     var demoFraction by remember { mutableFloatStateOf(0.68f) }
     var demoDragging by remember { mutableStateOf(false) }
@@ -769,6 +792,9 @@ private fun InteractiveSliderPlayground(
                     useCustomAccent = useCustomAccent,
                     interactive = true,
                     enableHaptics = enableHaptics,
+                    customConfig = customConfig,
+                    customPhoto = customPhoto,
+                    customDrawing = customDrawing,
                     embeddedBottomContent = if (style.embedsBottomIcon) {
                         { covered ->
                             val iconTint = when {
@@ -831,27 +857,45 @@ private fun InteractiveSliderPlayground(
                     color = if (darkTheme) Color(0x99DCE4F0) else Color(0x99353E4D),
                 )
                 Spacer(Modifier.height(10.dp))
-                FilledTonalButton(
-                    onClick = { demoMuted = !demoMuted },
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Icon(
-                        imageVector = if (demoMuted) {
-                            Icons.AutoMirrored.Rounded.VolumeUp
-                        } else {
-                            Icons.AutoMirrored.Rounded.VolumeOff
-                        },
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = stringResource(
-                            if (demoMuted) R.string.action_preview_unmute else R.string.action_preview_mute,
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(
+                        onClick = { demoMuted = !demoMuted },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (demoMuted) {
+                                Icons.AutoMirrored.Rounded.VolumeUp
+                            } else {
+                                Icons.AutoMirrored.Rounded.VolumeOff
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(
+                                if (demoMuted) R.string.action_preview_unmute else R.string.action_preview_mute,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = onOpenCustomStudio,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Brush,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.action_open_custom_studio),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
                 }
             }
         }
@@ -1043,6 +1087,9 @@ private fun AnimatedStyleGalleryGrid(
     accentPrimary: Color,
     accentSecondary: Color,
     useCustomAccent: Boolean,
+    customConfig: CustomSliderConfig,
+    customPhoto: ImageBitmap?,
+    customDrawing: ImageBitmap?,
     onSelectStyle: (OverlaySliderStyle) -> Unit,
 ) {
     val styleRows = remember { OverlaySliderStyle.entries.chunked(2) }
@@ -1075,6 +1122,9 @@ private fun AnimatedStyleGalleryGrid(
                         accentPrimary = accentPrimary,
                         accentSecondary = accentSecondary,
                         useCustomAccent = useCustomAccent,
+                        customConfig = customConfig,
+                        customPhoto = customPhoto,
+                        customDrawing = customDrawing,
                         onClick = { onSelectStyle(style) },
                         modifier = Modifier.weight(1f),
                     )
@@ -1096,6 +1146,9 @@ private fun SliderStylePreviewCard(
     accentPrimary: Color,
     accentSecondary: Color,
     useCustomAccent: Boolean,
+    customConfig: CustomSliderConfig,
+    customPhoto: ImageBitmap?,
+    customDrawing: ImageBitmap?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1148,12 +1201,16 @@ private fun SliderStylePreviewCard(
                     barWidth = when (style) {
                         OverlaySliderStyle.IOS_CONTROL -> 34.dp
                         OverlaySliderStyle.ULTRA_SLIM -> 24.dp
+                        OverlaySliderStyle.CUSTOM -> (customConfig.clampedWidthDp * 0.65f).dp
                         else -> 30.dp
                     },
                     darkTheme = darkTheme,
                     useCustomAccent = useCustomAccent,
                     interactive = false,
                     enableHaptics = false,
+                    customConfig = customConfig,
+                    customPhoto = customPhoto,
+                    customDrawing = customDrawing,
                     embeddedBottomContent = if (style.embedsBottomIcon) {
                         { coveredByFill ->
                             val iconTint = when {
@@ -1232,6 +1289,7 @@ private fun themeModeLabelRes(mode: OverlayThemeMode): Int = when (mode) {
 }
 
 private fun styleTitleRes(style: OverlaySliderStyle): Int = when (style) {
+    OverlaySliderStyle.CUSTOM -> R.string.style_custom
     OverlaySliderStyle.MIXER_CONSOLE -> R.string.style_mixer_console
     OverlaySliderStyle.SIGNATURE -> R.string.style_signature
     OverlaySliderStyle.LIQUID_WAVE -> R.string.style_liquid_wave
@@ -1248,6 +1306,7 @@ private fun styleTitleRes(style: OverlaySliderStyle): Int = when (style) {
 }
 
 private fun styleSubtitleRes(style: OverlaySliderStyle): Int = when (style) {
+    OverlaySliderStyle.CUSTOM -> R.string.style_desc_custom
     OverlaySliderStyle.MIXER_CONSOLE -> R.string.style_desc_mixer_console
     OverlaySliderStyle.SIGNATURE -> R.string.style_desc_signature
     OverlaySliderStyle.LIQUID_WAVE -> R.string.style_desc_liquid_wave

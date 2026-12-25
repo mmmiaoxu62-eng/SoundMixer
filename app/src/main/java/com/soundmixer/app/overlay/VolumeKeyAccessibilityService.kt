@@ -39,6 +39,7 @@ import com.soundmixer.app.MainActivity
 import com.soundmixer.app.R
 import com.soundmixer.app.SoundMixerApp
 import com.soundmixer.app.data.OverlayEdgeSide
+import com.soundmixer.app.data.OverlaySliderStyle
 import com.soundmixer.app.ui.theme.SoundMixerTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -488,8 +489,13 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
 
     private fun computeOverlayWidthPx(pillarCount: Int): Int {
         val clamped = pillarCount.coerceIn(1, MAX_VISIBLE_PILLARS)
-        // Outer horizontal padding (18dp) + pillars (60dp each) + spacing (10dp each)
-        val rawWidthDp = 18f + clamped * PILLAR_WIDTH_DP + (clamped - 1) * 10f
+        val pillarWidth = if (app.mixerRepository.overlayAppearance.value.style == OverlaySliderStyle.CUSTOM) {
+            maxOf(PILLAR_WIDTH_DP, app.mixerRepository.customSliderConfig.value.clampedWidthDp + 10)
+        } else {
+            PILLAR_WIDTH_DP
+        }
+        // Outer horizontal padding (18dp) + pillars + spacing (10dp each)
+        val rawWidthDp = 18f + clamped * pillarWidth + (clamped - 1) * 10f
         val widthDp = if (clamped >= 2) rawWidthDp.coerceAtLeast(172f) else rawWidthDp
         return (widthDp * resources.displayMetrics.density).roundToInt()
     }

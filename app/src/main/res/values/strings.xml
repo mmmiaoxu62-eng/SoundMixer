@@ -28,6 +28,9 @@
     <string name="snackbar_scene_deleted">已删除场景「%1$s」</string>
     <string name="snackbar_update_up_to_date">当前已是最新版本（v%1$s）</string>
     <string name="snackbar_update_error">检查更新失败：%1$s</string>
+    <string name="snackbar_custom_photo_imported">已导入照片并应用到自定义滑块</string>
+    <string name="snackbar_custom_photo_failed">导入照片失败，请换一张图片重试</string>
+    <string name="snackbar_custom_drawing_saved">手绘图案已保存到自定义滑块</string>
 
     <!-- Shizuku status banner -->
     <string name="shizuku_status_connected">Shizuku 已连接（UID %1$d）</string>
@@ -119,6 +122,7 @@
     <string name="theme_mode_light">始终浅色</string>
     <string name="label_overlay_accent_palette">强调色</string>
     <string name="accent_wallpaper">跟随壁纸</string>
+    <string name="style_custom">自定义工坊</string>
     <string name="style_mixer_console">调音台推子</string>
     <string name="style_signature">音衡渐变</string>
     <string name="style_liquid_wave">液态波浪</string>
@@ -132,6 +136,7 @@
     <string name="style_crystal_glass">冰晶玻璃</string>
     <string name="style_led_equalizer">律动灯柱</string>
     <string name="style_cyber_neon">赛博霓虹</string>
+    <string name="style_desc_custom">DIY · 照片 / 手绘</string>
     <string name="style_desc_mixer_console">招牌 · 金属推子帽</string>
     <string name="style_desc_signature">双色渐变 · 刻度液面</string>
     <string name="style_desc_liquid_wave">动态水波 · 随量起伏</string>
@@ -198,6 +203,57 @@
     <string name="action_open_release_page">打开发布页</string>
     <string name="action_ignore_version">忽略此版本</string>
     <string name="action_later">稍后再说</string>
+
+    <!-- Custom Slider Studio -->
+    <string name="action_open_custom_studio">自定义工坊</string>
+    <string name="custom_studio_title">自定义滑块工坊</string>
+    <string name="action_reset_custom_slider">重置默认样式</string>
+    <string name="action_apply_custom_style">应用并完成</string>
+    <string name="custom_studio_preview_percent">实时预览 · %1$d%%</string>
+    <string name="custom_studio_preview_hint">直接上下拖动左侧滑块，实时查看形状、颜色、照片显露与手绘叠加效果</string>
+    <string name="custom_tab_shape">形状</string>
+    <string name="custom_tab_color">配色</string>
+    <string name="custom_tab_photo">照片</string>
+    <string name="custom_tab_draw">手绘</string>
+    <string name="custom_label_shape">轮廓形状</string>
+    <string name="custom_shape_rounded">圆角胶囊</string>
+    <string name="custom_shape_chamfer">切角机甲</string>
+    <string name="custom_shape_wavy">波浪轮廓</string>
+    <string name="custom_shape_notch">斜切科技</string>
+    <string name="custom_label_width">滑块宽度：%1$d dp</string>
+    <string name="custom_label_corner">圆角 / 切角大小：%1$d dp</string>
+    <string name="custom_label_border_width">边框粗细：%1$.1f dp</string>
+    <string name="custom_label_indicator">进度指示器</string>
+    <string name="custom_ind_glow_bar">顶部光条</string>
+    <string name="custom_ind_gauge_ticks">刻度液面</string>
+    <string name="custom_ind_knob">圆形旋钮</string>
+    <string name="custom_ind_none">极简无遮挡</string>
+    <string name="custom_color_fill_top">填充顶部</string>
+    <string name="custom_color_fill_bottom">填充底部</string>
+    <string name="custom_color_track">底槽背景</string>
+    <string name="custom_color_border">边框颜色</string>
+    <string name="custom_label_hue">色相：%1$d°</string>
+    <string name="custom_label_saturation">饱和度：%1$d%%</string>
+    <string name="custom_label_brightness">明度：%1$d%%</string>
+    <string name="custom_label_track_alpha">底槽不透明度：%1$d%%</string>
+    <string name="custom_photo_desc">通过系统相册安全导入照片（无需全局相册权限），自动按滑块尺寸轻量化压缩，侧边栏关闭即释放内存。</string>
+    <string name="action_import_photo">从相册导入照片</string>
+    <string name="action_replace_photo">更换照片</string>
+    <string name="action_clear">清空</string>
+    <string name="custom_label_enable_photo">启用照片贴图</string>
+    <string name="custom_label_image_mode">显示方式</string>
+    <string name="custom_mode_fill_reveal">随音量显露</string>
+    <string name="custom_mode_backdrop">全条底图</string>
+    <string name="custom_mode_draw_overlay">全条前景</string>
+    <string name="custom_label_photo_alpha">照片不透明度：%1$d%%</string>
+    <string name="custom_draw_canvas_hint">直接在左侧画板手绘涂鸦</string>
+    <string name="custom_draw_saved_hint">已保存！可继续叠加绘制</string>
+    <string name="custom_tool_brush">画笔</string>
+    <string name="custom_tool_eraser">橡皮擦</string>
+    <string name="custom_label_brush_size">笔触粗细：%1$d</string>
+    <string name="action_undo">撤销</string>
+    <string name="action_save_drawing">保存手绘并应用</string>
+    <string name="custom_label_enable_drawing">显示手绘图案</string>
     <string name="side_left">靠左侧</string>
     <string name="side_right">靠右侧</string>
     <string name="pos_top">偏上</string>

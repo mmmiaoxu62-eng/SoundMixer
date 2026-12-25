@@ -11,6 +11,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -28,6 +29,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -39,21 +42,31 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.soundmixer.app.data.CustomImageMode
+import com.soundmixer.app.data.CustomSliderConfig
+import com.soundmixer.app.data.CustomSliderIndicator
+import com.soundmixer.app.data.CustomSliderShape
 import com.soundmixer.app.data.OverlayAccentPreset
 import com.soundmixer.app.data.OverlaySliderStyle
 import com.soundmixer.app.data.OverlayThemeMode
@@ -93,7 +106,7 @@ fun resolveOverlayAccentPair(
 }
 
 /**
- * Shared zero-latency vertical volume fader rendered in 13 distinct visual styles,
+ * Shared zero-latency vertical volume fader rendered in 14 visual styles (13 curated presets + DIY Custom Studio),
  * featuring press-to-widen (+6%), rubber-band overdrag stretch at 0%/100%,
  * clean dimmed muted state, and crisp detent haptics at 0/25/50/75/100%.
  */
@@ -110,6 +123,9 @@ fun StyledVerticalFader(
     useCustomAccent: Boolean = false,
     interactive: Boolean = true,
     enableHaptics: Boolean = true,
+    customConfig: CustomSliderConfig = CustomSliderConfig(),
+    customPhoto: ImageBitmap? = null,
+    customDrawing: ImageBitmap? = null,
     embeddedBottomContent: (@Composable (coveredByFill: Boolean) -> Unit)? = null,
     onDragStart: () -> Unit = {},
     onFractionChange: (Float) -> Unit = {},
@@ -117,7 +133,12 @@ fun StyledVerticalFader(
     modifier: Modifier = Modifier,
 ) {
     val clamped = fraction.coerceIn(0f, 1f)
-    val scaleFactor = (barWidth.value / 46f).coerceIn(0.55f, 1.18f)
+    val effectiveBarWidth = if (style == OverlaySliderStyle.CUSTOM && barWidth == style.preferredBarWidthDp.dp) {
+        customConfig.clampedWidthDp.dp
+    } else {
+        barWidth
+    }
+    val scaleFactor = (effectiveBarWidth.value / 46f).coerceIn(0.55f, 1.24f)
     val view = LocalView.current
 
     var isPressed by remember { mutableStateOf(false) }
@@ -215,6 +236,193 @@ fun StyledVerticalFader(
     }
 
     when (style) {
+        OverlaySliderStyle.CUSTOM -> {
+            // DIY Custom Studio Slider: customizable shape, width, corners, dual gradient, photo & hand drawing!
+            val shape = customSliderShape(
+                shape = customConfig.shape,
+                cornerDp = (customConfig.clampedCornerDp * scaleFactor).dp,
+            )
+            val trackBg = Color(customConfig.trackArgb).copy(alpha = customConfig.clampedTrackAlpha)
+            val fillTop = Color(customConfig.fillTopArgb)
+            val fillBottom = Color(customConfig.fillBottomArgb)
+            val borderDp = (customConfig.clampedBorderDp * scaleFactor).dp
+            val borderColor = Color(customConfig.borderArgb)
+
+            val showPhotoBackdrop = customConfig.photoEnabled &&
+                customPhoto != null &&
+                customConfig.photoMode == CustomImageMode.FULL_BACKDROP
+            val showPhotoReveal = customConfig.photoEnabled &&
+                customPhoto != null &&
+                customConfig.photoMode == CustomImageMode.FILL_REVEAL
+            val showDrawingBackdrop = customConfig.drawingEnabled &&
+                customDrawing != null &&
+                customConfig.drawingMode == CustomImageMode.FULL_BACKDROP
+            val showDrawingReveal = customConfig.drawingEnabled &&
+                customDrawing != null &&
+                customConfig.drawingMode == CustomImageMode.FILL_REVEAL
+
+            val liquidAlpha = when {
+                isMuted -> 0.35f
+                showPhotoReveal -> 0.22f
+                showPhotoBackdrop -> 0.56f
+                else -> 1f
+            }
+            val fillBrush = if (isMuted) {
+                Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    ),
+                )
+            } else {
+                Brush.verticalGradient(
+                    listOf(fillTop.copy(alpha = liquidAlpha), fillBottom.copy(alpha = liquidAlpha)),
+                )
+            }
+
+            val knobSize = (20f * scaleFactor).dp
+            val hasKnob = customConfig.indicator == CustomSliderIndicator.KNOB
+
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = physicsModifier
+                    .width(if (hasKnob) maxOf(effectiveBarWidth, knobSize + 4.dp) else effectiveBarWidth)
+                    .height(barHeight)
+                    .then(gestureModifier),
+            ) {
+                Box(
+                    contentAlignment = Alignment.BottomCenter,
+                    modifier = Modifier
+                        .width(effectiveBarWidth)
+                        .fillMaxHeight()
+                        .shadow(6.dp, shape)
+                        .clip(shape)
+                        .background(trackBg)
+                        .then(
+                            if (customConfig.clampedBorderDp > 0.05f) {
+                                Modifier.border(borderDp, borderColor, shape)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
+                    // 1. Optional Full-Backdrop Photo layer
+                    if (showPhotoBackdrop && customPhoto != null) {
+                        Image(
+                            bitmap = customPhoto,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .alpha(customConfig.clampedPhotoAlpha),
+                        )
+                    }
+
+                    // 2. Optional Studio Gauge Ticks behind active fill
+                    if (customConfig.indicator == CustomSliderIndicator.GAUGE_TICKS) {
+                        Column(
+                            verticalArrangement = Arrangement.SpaceEvenly,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            repeat(3) {
+                                Box(
+                                    modifier = Modifier
+                                        .width((16f * scaleFactor).dp)
+                                        .height(1.2.dp)
+                                        .background(Color.White.copy(alpha = 0.34f)),
+                                )
+                            }
+                        }
+                    }
+
+                    // 3. Active Volume Reveal Layer — clipped from bottom so photos & drawings NEVER distort!
+                    if (clamped > 0.005f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clipFromBottom(clamped),
+                        ) {
+                            // Gradient base fill
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(fillBrush),
+                            )
+                            // Photo revealed cleanly with volume level
+                            if (showPhotoReveal && customPhoto != null) {
+                                Image(
+                                    bitmap = customPhoto,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .alpha(if (isMuted) 0.3f else customConfig.clampedPhotoAlpha),
+                                )
+                            }
+                            // Hand-drawn artwork revealed cleanly with volume level
+                            if (showDrawingReveal && customDrawing != null) {
+                                Image(
+                                    bitmap = customDrawing,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.FillBounds,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .alpha(if (isMuted) 0.35f else customConfig.clampedDrawingAlpha),
+                                )
+                            }
+                        }
+                    }
+
+                    // 4. Optional Full-Foreground Hand Drawing layer
+                    if (showDrawingBackdrop && customDrawing != null) {
+                        Image(
+                            bitmap = customDrawing,
+                            contentDescription = null,
+                            contentScale = ContentScale.FillBounds,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .alpha(if (isMuted) 0.4f else customConfig.clampedDrawingAlpha),
+                        )
+                    }
+
+                    // 5. Crisp Top Level Glow Bar (for GLOW_BAR & GAUGE_TICKS)
+                    if (clamped >= 0.08f &&
+                        (customConfig.indicator == CustomSliderIndicator.GLOW_BAR ||
+                            customConfig.indicator == CustomSliderIndicator.GAUGE_TICKS)
+                    ) {
+                        val barOffset = (barHeight * clamped - (8f * scaleFactor).dp)
+                            .coerceIn((4f * scaleFactor).dp, (barHeight - (8f * scaleFactor).dp).coerceAtLeast(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .offset(y = -barOffset)
+                                .width((18f * scaleFactor).dp)
+                                .height((3f * scaleFactor).dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.85f)),
+                        )
+                    }
+                }
+
+                // 6. Optional Floating 3D Circular Knob
+                if (hasKnob) {
+                    val travel = (barHeight - knobSize).coerceAtLeast(16.dp)
+                    Box(
+                        modifier = Modifier
+                            .offset(y = -(travel * clamped))
+                            .size(knobSize)
+                            .shadow(6.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .padding((4f * scaleFactor).dp)
+                            .clip(CircleShape)
+                            .background(if (isMuted) MaterialTheme.colorScheme.outlineVariant else fillTop),
+                    )
+                }
+            }
+        }
+
         OverlaySliderStyle.MIXER_CONSOLE -> {
             // Flagship Studio Mixer Console Fader: recessed dark track, precision dB ticks, 3D metallic cap
             val outerShape = RoundedCornerShape((16f * scaleFactor).dp)
@@ -1048,6 +1256,67 @@ fun StyledVerticalFader(
                 }
             }
         }
+    }
+}
+
+internal fun customSliderShape(shape: CustomSliderShape, cornerDp: Dp): Shape = when (shape) {
+    CustomSliderShape.ROUNDED -> RoundedCornerShape(cornerDp)
+    CustomSliderShape.CHAMFER -> CutCornerShape(cornerDp.coerceAtLeast(6.dp))
+    CustomSliderShape.WAVY -> GenericShape { size, _ ->
+        val w = size.width
+        val h = size.height
+        val amp = (w * 0.095f).coerceIn(2f, 8f)
+        val capR = (w * 0.34f).coerceAtMost(h * 0.16f)
+        val waves = 5
+        val bodyTop = capR
+        val bodyBot = (h - capR).coerceAtLeast(bodyTop + 1f)
+        val bodyH = bodyBot - bodyTop
+
+        moveTo(capR, 0f)
+        lineTo(w - capR, 0f)
+        quadraticTo(w - amp, 0f, w - amp, bodyTop)
+        val steps = 36
+        for (i in 1..steps) {
+            val t = i.toFloat() / steps
+            val y = bodyTop + bodyH * t
+            val x = w - amp + sin(t * waves * 2.0 * PI).toFloat() * amp
+            lineTo(x, y)
+        }
+        quadraticTo(w - amp, h, w - capR, h)
+        lineTo(capR, h)
+        quadraticTo(amp, h, amp, bodyBot)
+        for (i in steps downTo 0) {
+            val t = i.toFloat() / steps
+            val y = bodyTop + bodyH * t
+            val x = amp - sin(t * waves * 2.0 * PI).toFloat() * amp
+            lineTo(x, y)
+        }
+        quadraticTo(amp, 0f, capR, 0f)
+        close()
+    }
+    CustomSliderShape.PILL_NOTCH -> GenericShape { size, _ ->
+        val w = size.width
+        val h = size.height
+        val cut = (w * 0.42f).coerceAtMost(h * 0.22f)
+        val r = (w * 0.26f).coerceAtMost(h * 0.14f)
+        moveTo(r, 0f)
+        lineTo(w - cut, 0f)
+        lineTo(w, cut)
+        lineTo(w, h - r)
+        quadraticTo(w, h, w - r, h)
+        lineTo(cut, h)
+        lineTo(0f, h - cut)
+        lineTo(0f, r)
+        quadraticTo(0f, 0f, r, 0f)
+        close()
+    }
+}
+
+private fun Modifier.clipFromBottom(fraction: Float): Modifier = drawWithContent {
+    val clamped = fraction.coerceIn(0f, 1f)
+    val topPx = size.height * (1f - clamped)
+    clipRect(left = 0f, top = topPx, right = size.width, bottom = size.height) {
+        this@drawWithContent.drawContent()
     }
 }
 

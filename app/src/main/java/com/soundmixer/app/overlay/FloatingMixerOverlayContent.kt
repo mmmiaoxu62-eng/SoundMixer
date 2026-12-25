@@ -72,6 +72,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -86,6 +88,7 @@ import com.soundmixer.app.R
 import com.soundmixer.app.audio.AudioPlaybackReflect
 import com.soundmixer.app.audio.SystemAudioStream
 import com.soundmixer.app.audio.SystemStreamVolume
+import com.soundmixer.app.data.CustomSliderConfig
 import com.soundmixer.app.data.MixerRepository
 import com.soundmixer.app.data.OverlayAccentPreset
 import com.soundmixer.app.data.OverlayEdgeSide
@@ -124,9 +127,36 @@ fun FloatingMixerOverlayContent(
     val installedApps by repository.installedApps.collectAsState()
     val effectiveRules by repository.effectiveRules.collectAsState()
     val appearance by repository.overlayAppearance.collectAsState()
+    val customConfig by repository.customSliderConfig.collectAsState()
     val foregroundAppPriority by repository.volumeKeyForegroundApp.collectAsState()
     val overlayVisible by overlayVisibleFlow.collectAsState()
     val scope = rememberCoroutineScope()
+
+    val isCustomStyle = appearance.style == OverlaySliderStyle.CUSTOM
+    val customPhoto by produceState<ImageBitmap?>(
+        initialValue = null,
+        isCustomStyle,
+        customConfig.photoEnabled,
+        customConfig.photoVersion,
+    ) {
+        value = if (isCustomStyle && customConfig.photoEnabled) {
+            repository.loadCustomPhotoBitmap(customConfig.photoVersion)?.asImageBitmap()
+        } else {
+            null
+        }
+    }
+    val customDrawing by produceState<ImageBitmap?>(
+        initialValue = null,
+        isCustomStyle,
+        customConfig.drawingEnabled,
+        customConfig.drawingVersion,
+    ) {
+        value = if (isCustomStyle && customConfig.drawingEnabled) {
+            repository.loadCustomDrawingBitmap(customConfig.drawingVersion)?.asImageBitmap()
+        } else {
+            null
+        }
+    }
 
     var isExpanded by remember(initialExpanded) { mutableStateOf(initialExpanded) }
     var singleMediaBubbleVisible by remember { mutableStateOf(false) }
@@ -317,6 +347,9 @@ fun FloatingMixerOverlayContent(
                     secondaryAccent = globalSecondary,
                     useCustomAccent = useCustomAccent,
                     enableHaptics = appearance.enableHaptics,
+                    customConfig = customConfig,
+                    customPhoto = customPhoto,
+                    customDrawing = customDrawing,
                     showInlineBubble = totalPillars > 1,
                     showBottomLabel = isExpanded,
                     floatingPillBg = floatingPillBg,
@@ -347,6 +380,9 @@ fun FloatingMixerOverlayContent(
                             useCustomAccent = useCustomAccent,
                             useAppIconAccent = appearance.useAppIconAccent,
                             enableHaptics = appearance.enableHaptics,
+                            customConfig = customConfig,
+                            customPhoto = customPhoto,
+                            customDrawing = customDrawing,
                             showBottomLabel = isExpanded || totalPillars > 1,
                             floatingPillBg = floatingPillBg,
                             floatingPillBorder = floatingPillBorder,
@@ -394,6 +430,9 @@ fun FloatingMixerOverlayContent(
                             secondaryAccent = globalSecondary,
                             useCustomAccent = useCustomAccent,
                             enableHaptics = appearance.enableHaptics,
+                            customConfig = customConfig,
+                            customPhoto = customPhoto,
+                            customDrawing = customDrawing,
                             showInlineBubble = true,
                             showBottomLabel = true,
                             floatingPillBg = floatingPillBg,
@@ -654,6 +693,9 @@ private fun SystemStreamVerticalPillar(
     secondaryAccent: Color,
     useCustomAccent: Boolean,
     enableHaptics: Boolean,
+    customConfig: CustomSliderConfig,
+    customPhoto: ImageBitmap?,
+    customDrawing: ImageBitmap?,
     showInlineBubble: Boolean,
     showBottomLabel: Boolean,
     floatingPillBg: Color,
@@ -744,6 +786,9 @@ private fun SystemStreamVerticalPillar(
             darkTheme = darkTheme,
             useCustomAccent = useCustomAccent,
             enableHaptics = enableHaptics,
+            customConfig = customConfig,
+            customPhoto = customPhoto,
+            customDrawing = customDrawing,
             embeddedBottomContent = if (style.embedsBottomIcon) {
                 { coveredByFill ->
                     val iconTint = when {
@@ -863,6 +908,9 @@ private fun AppVerticalPillar(
     useCustomAccent: Boolean,
     useAppIconAccent: Boolean,
     enableHaptics: Boolean,
+    customConfig: CustomSliderConfig,
+    customPhoto: ImageBitmap?,
+    customDrawing: ImageBitmap?,
     showBottomLabel: Boolean,
     floatingPillBg: Color,
     floatingPillBorder: BorderStroke,
@@ -935,6 +983,9 @@ private fun AppVerticalPillar(
             darkTheme = darkTheme,
             useCustomAccent = useCustomAccent || extractedIconArgb != null,
             enableHaptics = enableHaptics,
+            customConfig = customConfig,
+            customPhoto = customPhoto,
+            customDrawing = customDrawing,
             embeddedBottomContent = if (style.embedsBottomIcon) {
                 { _ ->
                     Box(contentAlignment = Alignment.Center) {

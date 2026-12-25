@@ -32,18 +32,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.soundmixer.app.R
+import com.soundmixer.app.data.OverlaySliderStyle
+import com.soundmixer.app.overlay.resolveOverlayDarkTheme
 import com.soundmixer.app.ui.MixerTab
 import com.soundmixer.app.ui.MixerUiEvent
 import com.soundmixer.app.ui.MixerViewModel
+import com.soundmixer.app.ui.components.CustomSliderStudioDialog
 import com.soundmixer.app.ui.components.GuideAndOverlaySheet
 import com.soundmixer.app.ui.components.ResetConfirmDialog
 import com.soundmixer.app.ui.components.ShizukuStatusBanner
@@ -108,9 +114,68 @@ fun MixerMainScreen(
                     R.string.snackbar_update_error,
                     event.detail,
                 )
+                MixerUiEvent.CustomPhotoImported -> context.getString(
+                    R.string.snackbar_custom_photo_imported,
+                )
+                MixerUiEvent.CustomPhotoImportFailed -> context.getString(
+                    R.string.snackbar_custom_photo_failed,
+                )
+                MixerUiEvent.CustomDrawingSaved -> context.getString(
+                    R.string.snackbar_custom_drawing_saved,
+                )
             }
             snackbarHostState.showSnackbar(msg)
         }
+    }
+
+    val needCustomBitmaps = uiState.selectedTab == MixerTab.SETTINGS || uiState.showCustomStudio
+    val customPhoto by produceState<ImageBitmap?>(
+        initialValue = null,
+        needCustomBitmaps,
+        uiState.customSliderConfig.photoVersion,
+        uiState.customSliderConfig.photoEnabled,
+    ) {
+        value = if (needCustomBitmaps &&
+            (uiState.customSliderConfig.photoEnabled || uiState.showCustomStudio)
+        ) {
+            viewModel.loadCustomPhotoBitmap(uiState.customSliderConfig.photoVersion)?.asImageBitmap()
+        } else {
+            null
+        }
+    }
+    val customDrawing by produceState<ImageBitmap?>(
+        initialValue = null,
+        needCustomBitmaps,
+        uiState.customSliderConfig.drawingVersion,
+        uiState.customSliderConfig.drawingEnabled,
+    ) {
+        value = if (needCustomBitmaps &&
+            (uiState.customSliderConfig.drawingEnabled || uiState.showCustomStudio)
+        ) {
+            viewModel.loadCustomDrawingBitmap(uiState.customSliderConfig.drawingVersion)?.asImageBitmap()
+        } else {
+            null
+        }
+    }
+
+    if (uiState.showCustomStudio) {
+        CustomSliderStudioDialog(
+            config = uiState.customSliderConfig,
+            customPhoto = customPhoto,
+            customDrawing = customDrawing,
+            darkTheme = resolveOverlayDarkTheme(uiState.overlayAppearance.themeMode),
+            isAccessibilityRunning = uiState.isAccessibilityRunning,
+            enableHaptics = uiState.overlayAppearance.enableHaptics,
+            onUpdateConfig = viewModel::onUpdateCustomSliderConfig,
+            onImportPhotoUri = viewModel::onImportCustomPhoto,
+            onClearPhoto = viewModel::onClearCustomPhoto,
+            onSaveDrawing = viewModel::onSaveCustomDrawing,
+            onClearDrawing = viewModel::onClearCustomDrawing,
+            onResetCustomConfig = viewModel::onResetCustomSliderConfig,
+            onApplyAsActiveStyle = { viewModel.onSelectOverlayStyle(OverlaySliderStyle.CUSTOM) },
+            onTestFloatingOverlay = viewModel::onTestFloatingOverlay,
+            onDismiss = viewModel::onDismissCustomStudio,
+        )
     }
 
     if (uiState.showResetConfirmDialog) {
@@ -329,9 +394,12 @@ fun MixerMainScreen(
 
                 MixerTab.SETTINGS -> SettingsTab(
                     uiState = uiState,
+                    customPhoto = customPhoto,
+                    customDrawing = customDrawing,
                     onToggleVolumeKeyOverlay = viewModel::onToggleVolumeKeyOverlay,
                     onToggleVolumeKeyForegroundApp = viewModel::onToggleVolumeKeyForegroundApp,
                     onSelectOverlayStyle = viewModel::onSelectOverlayStyle,
+                    onOpenCustomStudio = viewModel::onOpenCustomStudio,
                     onSelectOverlaySide = viewModel::onSelectOverlaySide,
                     onChangeOverlayVerticalPercent = viewModel::onChangeOverlayVerticalPercent,
                     onSelectOverlayThemeMode = viewModel::onSelectOverlayThemeMode,
