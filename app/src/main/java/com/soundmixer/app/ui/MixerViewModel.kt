@@ -14,6 +14,7 @@ import com.soundmixer.app.audio.AudioPlaybackReflect
 import com.soundmixer.app.audio.SystemAudioStream
 import com.soundmixer.app.data.AppAudioRule
 import com.soundmixer.app.data.CustomSliderConfig
+import com.soundmixer.app.data.CustomSliderSkin
 import com.soundmixer.app.data.DrawingStroke
 import com.soundmixer.app.data.InstalledAppInfo
 import com.soundmixer.app.data.MixerRepository
@@ -101,7 +102,8 @@ class MixerViewModel(
 
     private data class ExtraSnapshot(
         val customScenes: List<VolumeScene>,
-        val customSliderConfig: CustomSliderConfig,
+        val customSkins: List<CustomSliderSkin>,
+        val activeCustomSkinId: String,
         val autoCheckUpdates: Boolean,
         val updateUiState: UpdateUiState,
     )
@@ -134,11 +136,12 @@ class MixerViewModel(
 
     private val extraFlow = combine(
         repository.customScenes,
-        repository.customSliderConfig,
+        repository.customSkins,
+        repository.activeCustomSkinId,
         repository.autoCheckUpdates,
         updateState,
-    ) { scenes, customSlider, autoCheck, upd ->
-        ExtraSnapshot(scenes, customSlider, autoCheck, upd)
+    ) { scenes, skins, activeSkinId, autoCheck, upd ->
+        ExtraSnapshot(scenes, skins, activeSkinId, autoCheck, upd)
     }
 
     val uiState: StateFlow<MixerUiState> = combine(
@@ -174,6 +177,7 @@ class MixerViewModel(
                     useDynamicsFallback = rule?.useDynamicsFallback ?: false,
                     isCustomized = rule != null && !rule.isDefault,
                     isCurrentlyActive = app.uid in activeUidSet,
+                    sliderStyleRef = rule?.sliderStyleRef,
                 )
             }
             .filter { item ->
@@ -210,7 +214,8 @@ class MixerViewModel(
             isVolumeKeyOverlayEnabled = aux.volumeKeyOverlayEnabled,
             isVolumeKeyForegroundApp = aux.volumeKeyForegroundApp,
             overlayAppearance = aux.overlayAppearance,
-            customSliderConfig = extra.customSliderConfig,
+            customSkins = extra.customSkins,
+            activeCustomSkinId = extra.activeCustomSkinId,
             overlayLastError = aux.overlayLastError,
             customScenes = extra.customScenes,
             autoCheckUpdates = extra.autoCheckUpdates,
@@ -258,6 +263,7 @@ class MixerViewModel(
                     ignoreAudioFocus = rule?.ignoreAudioFocus ?: false,
                     useDynamicsFallback = rule?.useDynamicsFallback ?: false,
                     isCustomized = rule != null && !rule.isDefault,
+                    sliderStyleRef = rule?.sliderStyleRef,
                 )
             }
             .sortedWith(
@@ -584,7 +590,13 @@ class MixerViewModel(
         }
     }
 
-    // --- Custom Slider Studio ---
+    // --- Custom Slider Studio & Per-App Styles ---
+
+    fun onSetAppSliderStyleRef(packageName: String, styleRef: String?) {
+        viewModelScope.launch {
+            repository.setAppSliderStyleRef(packageName, styleRef)
+        }
+    }
 
     fun onOpenCustomStudio() {
         controls.update { it.copy(showCustomStudio = true) }
@@ -592,6 +604,24 @@ class MixerViewModel(
 
     fun onDismissCustomStudio() {
         controls.update { it.copy(showCustomStudio = false) }
+    }
+
+    fun onSelectCustomSkin(skinId: String) {
+        viewModelScope.launch {
+            repository.selectCustomSkin(skinId)
+        }
+    }
+
+    fun onCreateCustomSkin(name: String, copyFromActive: Boolean) {
+        viewModelScope.launch {
+            repository.createCustomSkin(name, copyFromActive)
+        }
+    }
+
+    fun onDeleteCustomSkin(skinId: String) {
+        viewModelScope.launch {
+            repository.deleteCustomSkin(skinId)
+        }
     }
 
     fun onUpdateCustomSliderConfig(config: CustomSliderConfig) {
@@ -632,17 +662,55 @@ class MixerViewModel(
         }
     }
 
+    fun onImportCustomThumbPhoto(uri: Uri) {
+        viewModelScope.launch {
+            val ok = repository.importCustomThumbPhoto(uri)
+            if (ok) {
+                _events.tryEmit(MixerUiEvent.CustomPhotoImported)
+            } else {
+                _events.tryEmit(MixerUiEvent.CustomPhotoImportFailed)
+            }
+        }
+    }
+
+    fun onClearCustomThumbPhoto() {
+        viewModelScope.launch {
+            repository.clearCustomThumbPhoto()
+        }
+    }
+
+    fun onSaveCustomThumbDrawing(strokes: List<DrawingStroke>, keepExistingBase: Boolean) {
+        viewModelScope.launch {
+            val ok = repository.saveCustomThumbDrawing(strokes, keepExistingBase)
+            if (ok) {
+                _events.tryEmit(MixerUiEvent.CustomDrawingSaved)
+            }
+        }
+    }
+
+    fun onClearCustomThumbDrawing() {
+        viewModelScope.launch {
+            repository.clearCustomThumbDrawing()
+        }
+    }
+
     fun onResetCustomSliderConfig() {
         viewModelScope.launch {
             repository.resetCustomSliderConfig()
         }
     }
 
-    suspend fun loadCustomPhotoBitmap(version: Long): Bitmap? =
-        repository.loadCustomPhotoBitmap(version)
+    suspend fun loadCustomPhotoBitmap(skinId: String, version: Long): Bitmap? =
+        repository.loadCustomPhotoBitmap(skinId, version)
 
-    suspend fun loadCustomDrawingBitmap(version: Long): Bitmap? =
-        repository.loadCustomDrawingBitmap(version)
+    suspend fun loadCustomDrawingBitmap(skinId: String, version: Long): Bitmap? =
+        repository.loadCustomDrawingBitmap(skinId, version)
+
+    suspend fun loadCustomThumbPhotoBitmap(skinId: String, version: Long): Bitmap? =
+        repository.loadCustomThumbPhotoBitmap(skinId, version)
+
+    suspend fun loadCustomThumbDrawingBitmap(skinId: String, version: Long): Bitmap? =
+        repository.loadCustomThumbDrawingBitmap(skinId, version)
 
     fun onAutoEnableAccessibility(context: Context) {
         viewModelScope.launch {

@@ -32,6 +32,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,6 +60,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -63,10 +69,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.soundmixer.app.data.CustomFillSurface
 import com.soundmixer.app.data.CustomImageMode
 import com.soundmixer.app.data.CustomSliderConfig
 import com.soundmixer.app.data.CustomSliderIndicator
 import com.soundmixer.app.data.CustomSliderShape
+import com.soundmixer.app.data.CustomThumbStyle
 import com.soundmixer.app.data.OverlayAccentPreset
 import com.soundmixer.app.data.OverlaySliderStyle
 import com.soundmixer.app.data.OverlayThemeMode
@@ -126,6 +134,8 @@ fun StyledVerticalFader(
     customConfig: CustomSliderConfig = CustomSliderConfig(),
     customPhoto: ImageBitmap? = null,
     customDrawing: ImageBitmap? = null,
+    customThumbPhoto: ImageBitmap? = null,
+    customThumbDrawing: ImageBitmap? = null,
     embeddedBottomContent: (@Composable (coveredByFill: Boolean) -> Unit)? = null,
     onDragStart: () -> Unit = {},
     onFractionChange: (Float) -> Unit = {},
@@ -237,7 +247,7 @@ fun StyledVerticalFader(
 
     when (style) {
         OverlaySliderStyle.CUSTOM -> {
-            // DIY Custom Studio Slider: customizable shape, width, corners, dual gradient, photo & hand drawing!
+            // DIY Custom Studio Slider: custom shape, 5 fill FX, glass/neon, photo pan/zoom, drawing & 11 thumbs!
             val shape = customSliderShape(
                 shape = customConfig.shape,
                 cornerDp = (customConfig.clampedCornerDp * scaleFactor).dp,
@@ -248,23 +258,17 @@ fun StyledVerticalFader(
             val borderDp = (customConfig.clampedBorderDp * scaleFactor).dp
             val borderColor = Color(customConfig.borderArgb)
 
-            val showPhotoBackdrop = customConfig.photoEnabled &&
-                customPhoto != null &&
-                customConfig.photoMode == CustomImageMode.FULL_BACKDROP
-            val showPhotoReveal = customConfig.photoEnabled &&
-                customPhoto != null &&
-                customConfig.photoMode == CustomImageMode.FILL_REVEAL
-            val showDrawingBackdrop = customConfig.drawingEnabled &&
-                customDrawing != null &&
-                customConfig.drawingMode == CustomImageMode.FULL_BACKDROP
-            val showDrawingReveal = customConfig.drawingEnabled &&
-                customDrawing != null &&
-                customConfig.drawingMode == CustomImageMode.FILL_REVEAL
+            val activePhoto = if (customConfig.photoEnabled) customPhoto else null
+            val activeDrawing = if (customConfig.drawingEnabled) customDrawing else null
+            val showPhotoBackdrop = activePhoto != null && customConfig.photoMode == CustomImageMode.FULL_BACKDROP
+            val showPhotoReveal = activePhoto != null && customConfig.photoMode == CustomImageMode.FILL_REVEAL
+            val showDrawingBackdrop = activeDrawing != null && customConfig.drawingMode == CustomImageMode.FULL_BACKDROP
+            val showDrawingReveal = activeDrawing != null && customConfig.drawingMode == CustomImageMode.FILL_REVEAL
 
             val liquidAlpha = when {
                 isMuted -> 0.35f
                 showPhotoReveal -> 0.22f
-                showPhotoBackdrop -> 0.56f
+                showPhotoBackdrop -> 0.54f
                 else -> 1f
             }
             val fillBrush = if (isMuted) {
@@ -280,16 +284,59 @@ fun StyledVerticalFader(
                 )
             }
 
-            val knobSize = (20f * scaleFactor).dp
-            val hasKnob = customConfig.indicator == CustomSliderIndicator.KNOB
+            // On-demand wave animation: ONLY allocates an InfiniteTransition when WAVE surface is selected!
+            val customWavePhase = if (customConfig.fillSurface == CustomFillSurface.WAVE) {
+                val waveTransition = rememberInfiniteTransition(label = "custom_wave")
+                waveTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = (2.0 * PI).toFloat(),
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 2200, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart,
+                    ),
+                    label = "custom_wave_angle",
+                ).value
+            } else {
+                0f
+            }
+
+            val photoFrameModifier = Modifier.graphicsLayer {
+                val sc = customConfig.clampedPhotoScale
+                scaleX = sc
+                scaleY = sc
+                val maxShiftX = size.width * (sc - 1f) * 0.5f + size.width * 0.25f
+                val maxShiftY = size.height * (sc - 1f) * 0.5f + size.height * 0.25f
+                translationX = customConfig.clampedPhotoOffsetX * maxShiftX
+                translationY = customConfig.clampedPhotoOffsetY * maxShiftY
+            }
+
+            val thumbStyle = customConfig.effectiveThumbStyle
+            val thumbSize = (customConfig.clampedThumbSizeDp * scaleFactor).dp
+            val hasThumb = thumbStyle != CustomThumbStyle.NONE
+            val wrapperWidth = if (hasThumb) maxOf(effectiveBarWidth, thumbSize + 6.dp) else effectiveBarWidth
 
             Box(
                 contentAlignment = Alignment.BottomCenter,
                 modifier = physicsModifier
-                    .width(if (hasKnob) maxOf(effectiveBarWidth, knobSize + 4.dp) else effectiveBarWidth)
+                    .width(wrapperWidth)
                     .height(barHeight)
                     .then(gestureModifier),
             ) {
+                // Optional outer neon halo behind the slider capsule
+                if (customConfig.neonGlow && !isMuted) {
+                    Box(
+                        modifier = Modifier
+                            .width(effectiveBarWidth)
+                            .fillMaxHeight()
+                            .shadow(
+                                elevation = 12.dp,
+                                shape = shape,
+                                ambientColor = fillTop,
+                                spotColor = fillTop,
+                            ),
+                    )
+                }
+
                 Box(
                     contentAlignment = Alignment.BottomCenter,
                     modifier = Modifier
@@ -306,16 +353,24 @@ fun StyledVerticalFader(
                             },
                         ),
                 ) {
-                    // 1. Optional Full-Backdrop Photo layer
-                    if (showPhotoBackdrop && customPhoto != null) {
+                    // 1. Optional Full-Backdrop Photo + Vignette layer
+                    if (showPhotoBackdrop) {
                         Image(
-                            bitmap = customPhoto,
+                            bitmap = activePhoto,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
+                                .then(photoFrameModifier)
                                 .alpha(customConfig.clampedPhotoAlpha),
                         )
+                        if (customConfig.clampedPhotoVignette > 0.01f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = customConfig.clampedPhotoVignette)),
+                            )
+                        }
                     }
 
                     // 2. Optional Studio Gauge Ticks behind active fill
@@ -336,34 +391,45 @@ fun StyledVerticalFader(
                         }
                     }
 
-                    // 3. Active Volume Reveal Layer — clipped from bottom so photos & drawings NEVER distort!
+                    // 3. Active Volume Reveal Layer — supports FLAT / WAVE / LASER / SEGMENTS / DOTS without stretching!
                     if (clamped > 0.005f) {
+                        val revealModifier = when (customConfig.fillSurface) {
+                            CustomFillSurface.WAVE -> Modifier.clipWaveFromBottom(clamped, customWavePhase, scaleFactor)
+                            CustomFillSurface.SEGMENTS -> Modifier.clipSegmentsFromBottom(clamped, segmentCount = 10)
+                            CustomFillSurface.DOTS -> Modifier.clipDotsFromBottom(clamped, dotCount = 11)
+                            CustomFillSurface.FLAT, CustomFillSurface.LASER -> Modifier.clipFromBottom(clamped)
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clipFromBottom(clamped),
+                                .then(revealModifier),
                         ) {
-                            // Gradient base fill
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(fillBrush),
                             )
-                            // Photo revealed cleanly with volume level
-                            if (showPhotoReveal && customPhoto != null) {
+                            if (showPhotoReveal) {
                                 Image(
-                                    bitmap = customPhoto,
+                                    bitmap = activePhoto,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .then(photoFrameModifier)
                                         .alpha(if (isMuted) 0.3f else customConfig.clampedPhotoAlpha),
                                 )
+                                if (customConfig.clampedPhotoVignette > 0.01f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.Black.copy(alpha = customConfig.clampedPhotoVignette * 0.7f)),
+                                    )
+                                }
                             }
-                            // Hand-drawn artwork revealed cleanly with volume level
-                            if (showDrawingReveal && customDrawing != null) {
+                            if (showDrawingReveal) {
                                 Image(
-                                    bitmap = customDrawing,
+                                    bitmap = activeDrawing,
                                     contentDescription = null,
                                     contentScale = ContentScale.FillBounds,
                                     modifier = Modifier
@@ -375,9 +441,9 @@ fun StyledVerticalFader(
                     }
 
                     // 4. Optional Full-Foreground Hand Drawing layer
-                    if (showDrawingBackdrop && customDrawing != null) {
+                    if (showDrawingBackdrop) {
                         Image(
-                            bitmap = customDrawing,
+                            bitmap = activeDrawing,
                             contentDescription = null,
                             contentScale = ContentScale.FillBounds,
                             modifier = Modifier
@@ -386,8 +452,53 @@ fun StyledVerticalFader(
                         )
                     }
 
-                    // 5. Crisp Top Level Glow Bar (for GLOW_BAR & GAUGE_TICKS)
+                    // 5. Crisp Glowing Laser Line across active meniscus (when fillSurface == LASER)
+                    if (clamped > 0.01f && customConfig.fillSurface == CustomFillSurface.LASER) {
+                        val laserOffset = (barHeight * clamped - 2.dp)
+                            .coerceIn(0.dp, (barHeight - 3.dp).coerceAtLeast(0.dp))
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .offset(y = -laserOffset)
+                                .fillMaxWidth()
+                                .height((3f * scaleFactor).dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(fillTop, Color.White, fillTop),
+                                    ),
+                                ),
+                        )
+                    }
+
+                    // 6. Optional Crystal Glass Specular Reflection Stripe
+                    if (customConfig.glassHighlight) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(
+                                    start = (5f * scaleFactor).dp,
+                                    top = (12f * scaleFactor).dp,
+                                    bottom = (12f * scaleFactor).dp,
+                                )
+                                .width((3.5f * scaleFactor).dp)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = 0.65f),
+                                            Color.White.copy(alpha = 0.14f),
+                                            Color.White.copy(alpha = 0.42f),
+                                        ),
+                                    ),
+                                ),
+                        )
+                    }
+
+                    // 7. Crisp Top Level Glow Bar (for GLOW_BAR & GAUGE_TICKS when no thumb hides it)
                     if (clamped >= 0.08f &&
+                        !hasThumb &&
+                        customConfig.fillSurface != CustomFillSurface.LASER &&
                         (customConfig.indicator == CustomSliderIndicator.GLOW_BAR ||
                             customConfig.indicator == CustomSliderIndicator.GAUGE_TICKS)
                     ) {
@@ -405,19 +516,51 @@ fun StyledVerticalFader(
                     }
                 }
 
-                // 6. Optional Floating 3D Circular Knob
-                if (hasKnob) {
-                    val travel = (barHeight - knobSize).coerceAtLeast(16.dp)
-                    Box(
+                // 8. Customizable Floating Thumb / 推杆 (10 rich styles including Photo Avatar & Finger-Drawn Charm!)
+                if (hasThumb) {
+                    val thumbHeight = when (thumbStyle) {
+                        CustomThumbStyle.PILL_HANDLE -> (12f * scaleFactor).dp
+                        CustomThumbStyle.METAL_CAP -> (thumbSize * 0.85f).coerceAtLeast(16.dp)
+                        else -> thumbSize
+                    }
+                    val travel = (barHeight - thumbHeight).coerceAtLeast(14.dp)
+                    val thumbScale by animateFloatAsState(
+                        targetValue = if (isPressed) 1.12f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                        label = "thumb_press_scale",
+                    )
+                    val thumbTilt by animateFloatAsState(
+                        targetValue = if (isPressed) (if (clamped > 0.5f) -5f else 5f) else 0f,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        label = "thumb_tilt",
+                    )
+
+                    CustomThumbNode(
+                        thumbStyle = thumbStyle,
+                        thumbSize = thumbSize,
+                        barWidth = effectiveBarWidth,
+                        scaleFactor = scaleFactor,
+                        thumbColor = if (isMuted) MaterialTheme.colorScheme.outlineVariant else Color(customConfig.thumbArgb),
+                        accentColor = if (isMuted) MaterialTheme.colorScheme.outlineVariant else fillTop,
+                        glow = customConfig.thumbGlow && !isMuted,
+                        thumbPhoto = customThumbPhoto,
+                        thumbDrawing = customThumbDrawing,
                         modifier = Modifier
                             .offset(y = -(travel * clamped))
-                            .size(knobSize)
-                            .shadow(6.dp, CircleShape)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .padding((4f * scaleFactor).dp)
-                            .clip(CircleShape)
-                            .background(if (isMuted) MaterialTheme.colorScheme.outlineVariant else fillTop),
+                            .graphicsLayer {
+                                scaleX = thumbScale
+                                scaleY = thumbScale
+                                rotationZ = if (thumbStyle == CustomThumbStyle.METAL_CAP ||
+                                    thumbStyle == CustomThumbStyle.PILL_HANDLE
+                                ) {
+                                    0f
+                                } else {
+                                    thumbTilt
+                                }
+                            },
                     )
                 }
             }
@@ -1317,6 +1460,343 @@ private fun Modifier.clipFromBottom(fraction: Float): Modifier = drawWithContent
     val topPx = size.height * (1f - clamped)
     clipRect(left = 0f, top = topPx, right = size.width, bottom = size.height) {
         this@drawWithContent.drawContent()
+    }
+}
+
+private fun Modifier.clipWaveFromBottom(
+    fraction: Float,
+    wavePhase: Float,
+    scaleFactor: Float,
+): Modifier = drawWithContent {
+    val clamped = fraction.coerceIn(0f, 1f)
+    val w = size.width
+    val h = size.height
+    val levelY = h * (1f - clamped)
+    val edgeDamp = sin(clamped * PI).toFloat().coerceIn(0.18f, 1f)
+    val amp = (2.6f + clamped * 3.8f) * density * scaleFactor * edgeDamp
+    val wavePath = Path().apply {
+        moveTo(0f, h)
+        val steps = 20
+        for (i in 0..steps) {
+            val x = w * i / steps
+            val y = (levelY + sin((x / w) * 2.0 * PI - wavePhase).toFloat() * amp).coerceIn(0f, h)
+            lineTo(x, y)
+        }
+        lineTo(w, h)
+        close()
+    }
+    clipPath(wavePath) {
+        this@drawWithContent.drawContent()
+    }
+}
+
+private fun Modifier.clipSegmentsFromBottom(
+    fraction: Float,
+    segmentCount: Int,
+): Modifier = drawWithContent {
+    val clamped = fraction.coerceIn(0f, 1f)
+    val litCount = (clamped * segmentCount).roundToInt().coerceIn(0, segmentCount)
+    if (litCount <= 0) return@drawWithContent
+    val padX = 4.dp.toPx()
+    val padY = 5.dp.toPx()
+    val gapY = 3.2.dp.toPx()
+    val availH = (size.height - padY * 2f).coerceAtLeast(10f)
+    val segH = ((availH - gapY * (segmentCount - 1)) / segmentCount).coerceAtLeast(2f)
+    val segPath = Path().apply {
+        for (seg in 0 until litCount) {
+            val bottom = size.height - padY - seg * (segH + gapY)
+            val top = bottom - segH
+            addRoundRect(
+                androidx.compose.ui.geometry.RoundRect(
+                    left = padX,
+                    top = top,
+                    right = size.width - padX,
+                    bottom = bottom,
+                    cornerRadius = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx()),
+                ),
+            )
+        }
+    }
+    clipPath(segPath) {
+        this@drawWithContent.drawContent()
+    }
+}
+
+private fun Modifier.clipDotsFromBottom(
+    fraction: Float,
+    dotCount: Int,
+): Modifier = drawWithContent {
+    val clamped = fraction.coerceIn(0f, 1f)
+    val litCount = (clamped * dotCount).roundToInt().coerceIn(0, dotCount)
+    if (litCount <= 0) return@drawWithContent
+    val padY = 7.dp.toPx()
+    val availH = (size.height - padY * 2f).coerceAtLeast(10f)
+    val stepY = availH / dotCount
+    val r = (minOf(size.width * 0.28f, stepY * 0.36f)).coerceAtLeast(2f)
+    val cx = size.width / 2f
+    val dotsPath = Path().apply {
+        for (i in 0 until litCount) {
+            val cy = size.height - padY - stepY * (i + 0.5f)
+            addOval(androidx.compose.ui.geometry.Rect(cx - r, cy - r, cx + r, cy + r))
+        }
+    }
+    clipPath(dotsPath) {
+        this@drawWithContent.drawContent()
+    }
+}
+
+@Composable
+private fun CustomThumbNode(
+    thumbStyle: CustomThumbStyle,
+    thumbSize: Dp,
+    barWidth: Dp,
+    scaleFactor: Float,
+    thumbColor: Color,
+    accentColor: Color,
+    glow: Boolean,
+    thumbPhoto: ImageBitmap?,
+    thumbDrawing: ImageBitmap?,
+    modifier: Modifier = Modifier,
+) {
+    val glowShadow = if (glow) 10.dp else 5.dp
+    val glowTint = if (glow) accentColor else Color.Black
+
+    when (thumbStyle) {
+        CustomThumbStyle.NONE -> Unit
+
+        CustomThumbStyle.KNOB -> {
+            Box(
+                modifier = modifier
+                    .size(thumbSize)
+                    .shadow(glowShadow, CircleShape, ambientColor = glowTint, spotColor = glowTint)
+                    .clip(CircleShape)
+                    .background(thumbColor)
+                    .padding((thumbSize * 0.2f).coerceAtLeast(3.dp))
+                    .clip(CircleShape)
+                    .background(accentColor),
+            )
+        }
+
+        CustomThumbStyle.METAL_CAP -> {
+            val capShape = RoundedCornerShape((7f * scaleFactor).dp)
+            val capW = (barWidth + (4f * scaleFactor).dp).coerceAtLeast(thumbSize)
+            val capH = (thumbSize * 0.85f).coerceAtLeast(16.dp)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = modifier
+                    .width(capW)
+                    .height(capH)
+                    .shadow(glowShadow, capShape, ambientColor = glowTint, spotColor = glowTint)
+                    .clip(capShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xFFF1F4F8),
+                                Color(0xFFC5CCD6),
+                                Color(0xFF9EA6B2),
+                                Color(0xFFDCE2EB),
+                            ),
+                        ),
+                    )
+                    .border(0.9.dp, Color(0xAAFFFFFF), capShape),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.75f)
+                        .height((2.5f * scaleFactor).dp)
+                        .clip(CircleShape)
+                        .background(accentColor),
+                )
+            }
+        }
+
+        CustomThumbStyle.PILL_HANDLE -> {
+            val handleW = (barWidth + (8f * scaleFactor).dp).coerceAtLeast(thumbSize + 6.dp)
+            val handleH = (12f * scaleFactor).dp
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = modifier
+                    .width(handleW)
+                    .height(handleH)
+                    .shadow(glowShadow, CircleShape, ambientColor = glowTint, spotColor = glowTint)
+                    .clip(CircleShape)
+                    .background(thumbColor)
+                    .border(1.dp, accentColor.copy(alpha = 0.7f), CircleShape),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.45f)
+                        .height(2.dp)
+                        .clip(CircleShape)
+                        .background(accentColor),
+                )
+            }
+        }
+
+        CustomThumbStyle.DIAMOND -> {
+            val inner = (thumbSize * 0.76f).coerceAtLeast(14.dp)
+            val diamondShape = RoundedCornerShape((4f * scaleFactor).dp)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = modifier.size(thumbSize),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(inner)
+                        .graphicsLayer { rotationZ = 45f }
+                        .shadow(glowShadow, diamondShape, ambientColor = glowTint, spotColor = glowTint)
+                        .clip(diamondShape)
+                        .background(Brush.linearGradient(listOf(thumbColor, accentColor)))
+                        .border(1.1.dp, Color.White.copy(alpha = 0.85f), diamondShape),
+                )
+            }
+        }
+
+        CustomThumbStyle.HEART -> {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = modifier
+                    .size(thumbSize)
+                    .shadow(glowShadow, CircleShape, ambientColor = glowTint, spotColor = glowTint)
+                    .clip(CircleShape)
+                    .background(thumbColor.copy(alpha = 0.94f))
+                    .border(1.dp, accentColor.copy(alpha = 0.6f), CircleShape),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Favorite,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(thumbSize * 0.62f),
+                )
+            }
+        }
+
+        CustomThumbStyle.STAR -> {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = modifier
+                    .size(thumbSize)
+                    .shadow(glowShadow, CircleShape, ambientColor = glowTint, spotColor = glowTint)
+                    .clip(CircleShape)
+                    .background(thumbColor.copy(alpha = 0.94f))
+                    .border(1.dp, accentColor.copy(alpha = 0.6f), CircleShape),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Star,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(thumbSize * 0.66f),
+                )
+            }
+        }
+
+        CustomThumbStyle.MUSIC_NOTE -> {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = modifier
+                    .size(thumbSize)
+                    .shadow(glowShadow, CircleShape, ambientColor = glowTint, spotColor = glowTint)
+                    .clip(CircleShape)
+                    .background(thumbColor.copy(alpha = 0.94f))
+                    .border(1.dp, accentColor.copy(alpha = 0.6f), CircleShape),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(thumbSize * 0.62f),
+                )
+            }
+        }
+
+        CustomThumbStyle.PAW -> {
+            // Adorable vector cat paw badge drawn cleanly in Compose Canvas
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = modifier
+                    .size(thumbSize)
+                    .shadow(glowShadow, CircleShape, ambientColor = glowTint, spotColor = glowTint)
+                    .clip(CircleShape)
+                    .background(thumbColor.copy(alpha = 0.95f))
+                    .border(1.dp, accentColor.copy(alpha = 0.55f), CircleShape),
+            ) {
+                Canvas(modifier = Modifier.size(thumbSize * 0.72f)) {
+                    val w = size.width
+                    val h = size.height
+                    // Main central palm pad
+                    drawOval(
+                        color = accentColor,
+                        topLeft = Offset(w * 0.24f, h * 0.45f),
+                        size = Size(w * 0.52f, h * 0.40f),
+                    )
+                    // 4 cute toe beans arched across top
+                    val toeR = w * 0.105f
+                    drawCircle(color = accentColor, radius = toeR, center = Offset(w * 0.19f, h * 0.42f))
+                    drawCircle(color = accentColor, radius = toeR * 1.06f, center = Offset(w * 0.39f, h * 0.24f))
+                    drawCircle(color = accentColor, radius = toeR * 1.06f, center = Offset(w * 0.61f, h * 0.24f))
+                    drawCircle(color = accentColor, radius = toeR, center = Offset(w * 0.81f, h * 0.42f))
+                }
+            }
+        }
+
+        CustomThumbStyle.PHOTO -> {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = modifier
+                    .size(thumbSize)
+                    .shadow(glowShadow, CircleShape, ambientColor = glowTint, spotColor = glowTint)
+                    .clip(CircleShape)
+                    .background(thumbColor)
+                    .border(1.8.dp, if (glow) accentColor else Color.White, CircleShape),
+            ) {
+                if (thumbPhoto != null) {
+                    Image(
+                        bitmap = thumbPhoto,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize(0.55f)
+                            .clip(CircleShape)
+                            .background(accentColor),
+                    )
+                }
+            }
+        }
+
+        CustomThumbStyle.DRAWING -> {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = modifier
+                    .size(thumbSize + 4.dp)
+                    .then(
+                        if (glow) {
+                            Modifier.shadow(8.dp, CircleShape, ambientColor = glowTint, spotColor = glowTint)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                if (thumbDrawing != null) {
+                    Image(
+                        bitmap = thumbDrawing,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(thumbSize * 0.72f)
+                            .clip(CircleShape)
+                            .background(accentColor.copy(alpha = 0.8f)),
+                    )
+                }
+            }
+        }
     }
 }
 

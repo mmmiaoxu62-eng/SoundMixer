@@ -49,4 +49,15 @@ class AppAudioRuleTest {
         assertEquals(100, high.normalizedVolumePercent)
         assertTrue(high.isDefault)
     }
+
+    @Test
+    fun perAppSliderStyleOnlyRule_isNotDefaultAndDoesNotModifyVolume() {
+        val rule = AppAudioRule(
+            packageName = "com.example.bilibili",
+            sliderStyleRef = "skin:pink_paw",
+        )
+        assertFalse(rule.isDefault)
+        assertFalse(rule.hasVolumeModification)
+        assertEquals(1f, rule.effectiveLinearGain, 1e-6f)
+    }
 }

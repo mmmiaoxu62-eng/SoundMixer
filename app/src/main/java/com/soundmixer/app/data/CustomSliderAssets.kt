@@ -12,6 +12,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.net.Uri
 import android.util.Log
+import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -20,88 +21,213 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Manages app-private custom slider photo & hand-drawn PNG assets with strict low-RAM discipline:
- * - Imported photos are decoded via API 29+ ImageDecoder (EXIF-aware) directly at slider scale (~216x640px)
- *   so multi-megapixel gallery photos are NEVER allocated full-size in memory.
- * - Hand drawings render vector strokes onto a compact transparent 240x720 PNG.
- * - In-memory Bitmap cache is immediately evicted by trimBackgroundMemory() when the overlay hides or
- *   MainActivity stops, keeping background RAM increase at 0 KB.
+ * Per-skin custom slider asset storage (slider photo, slider hand drawing, thumb avatar photo,
+ * thumb hand-drawn charm) with strict low-RAM & zero-background-battery discipline:
+ * - Decoded via API 29+ ImageDecoder directly at slider/thumb scale (never full megapixel images).
+ * - Bounded in-memory LruCache(16) immediately wiped by evictMemoryCache() whenever the overlay
+ *   closes or MainActivity stops (0 KB persistent background RAM).
+ * - Seamlessly falls back to legacy v2.1.0 flat files for skinId="default".
  */
 class CustomSliderAssets(private val context: Context) {
 
-    private val lock = Any()
-    private var cachedPhotoVersion: Long = -1L
-    private var cachedPhoto: Bitmap? = null
-    private var cachedDrawingVersion: Long = -1L
-    private var cachedDrawing: Bitmap? = null
+    private val cache = LruCache<String, Bitmap>(16)
 
-    private fun assetsDir(): File = File(context.filesDir, DIR_NAME).apply { mkdirs() }
-    private fun photoFile(): File = File(assetsDir(), PHOTO_FILE)
-    private fun drawingFile(): File = File(assetsDir(), DRAWING_FILE)
+    private fun rootDir(): File = File(context.filesDir, DIR_NAME).apply { mkdirs() }
+
+    private fun safeId(skinId: String): String =
+        skinId.replace(Regex("[^0-9A-Za-z_-]"), "_").ifBlank { CustomSliderSkin.DEFAULT_SKIN_ID }
+
+    private fun skinDir(skinId: String): File = File(rootDir(), safeId(skinId)).apply { mkdirs() }
+
+    private fun resolveFile(skinId: String, fileName: String): File {
+        val scoped = File(skinDir(skinId), fileName)
+        if (scoped.exists()) return scoped
+        // Backward compatibility with v2.1.0 single-skin flat directory
+        if (skinId == CustomSliderSkin.DEFAULT_SKIN_ID) {
+            val legacy = File(rootDir(), fileName)
+            if (legacy.exists()) return legacy
+        }
+        return scoped
+    }
+
+    private fun cacheKey(skinId: String, kind: String, version: Long): String =
+        "${safeId(skinId)}:$kind:$version"
 
     fun evictMemoryCache() {
-        synchronized(lock) {
-            cachedPhoto = null
-            cachedPhotoVersion = -1L
-            cachedDrawing = null
-            cachedDrawingVersion = -1L
+        cache.evictAll()
+    }
+
+    suspend fun deleteSkinAssets(skinId: String) = withContext(Dispatchers.IO) {
+        runCatching { skinDir(skinId).deleteRecursively() }
+        evictMemoryCache()
+    }
+
+    suspend fun duplicateSkinAssets(fromSkinId: String, toSkinId: String) = withContext(Dispatchers.IO) {
+        val names = listOf(PHOTO_FILE, DRAWING_FILE, THUMB_PHOTO_FILE, THUMB_DRAWING_FILE)
+        val dstDir = skinDir(toSkinId)
+        for (name in names) {
+            val src = resolveFile(fromSkinId, name)
+            if (src.exists()) {
+                runCatching { src.copyTo(File(dstDir, name), overwrite = true) }
+            }
         }
     }
 
-    suspend fun importPhotoFromUri(uri: Uri): Long? = withContext(Dispatchers.IO) {
+    // --- Slider Body Photo ---
+
+    suspend fun importPhotoFromUri(skinId: String, uri: Uri): Long? =
+        importScaledImage(
+            skinId = skinId,
+            uri = uri,
+            fileName = PHOTO_FILE,
+            targetW = TARGET_PHOTO_W,
+            targetH = TARGET_PHOTO_H,
+            cacheKind = KIND_PHOTO,
+        )
+
+    suspend fun clearPhoto(skinId: String) = clearAsset(skinId, PHOTO_FILE)
+
+    suspend fun loadPhotoBitmap(skinId: String, expectedVersion: Long): Bitmap? =
+        loadAsset(skinId, PHOTO_FILE, KIND_PHOTO, expectedVersion)
+
+    // --- Slider Body Hand Drawing ---
+
+    suspend fun saveDrawingStrokes(
+        skinId: String,
+        strokes: List<DrawingStroke>,
+        keepExistingBase: Boolean,
+    ): Long? = saveVectorCanvas(
+        skinId = skinId,
+        strokes = strokes,
+        keepExistingBase = keepExistingBase,
+        fileName = DRAWING_FILE,
+        targetW = TARGET_DRAWING_W,
+        targetH = TARGET_DRAWING_H,
+        cacheKind = KIND_DRAWING,
+    )
+
+    suspend fun clearDrawing(skinId: String) = clearAsset(skinId, DRAWING_FILE)
+
+    suspend fun loadDrawingBitmap(skinId: String, expectedVersion: Long): Bitmap? =
+        loadAsset(skinId, DRAWING_FILE, KIND_DRAWING, expectedVersion)
+
+    // --- Thumb Avatar Photo (推杆头像) ---
+
+    suspend fun importThumbPhotoFromUri(skinId: String, uri: Uri): Long? =
+        importScaledImage(
+            skinId = skinId,
+            uri = uri,
+            fileName = THUMB_PHOTO_FILE,
+            targetW = TARGET_THUMB_PHOTO_SIZE,
+            targetH = TARGET_THUMB_PHOTO_SIZE,
+            cacheKind = KIND_THUMB_PHOTO,
+        )
+
+    suspend fun clearThumbPhoto(skinId: String) = clearAsset(skinId, THUMB_PHOTO_FILE)
+
+    suspend fun loadThumbPhotoBitmap(skinId: String, expectedVersion: Long): Bitmap? =
+        loadAsset(skinId, THUMB_PHOTO_FILE, KIND_THUMB_PHOTO, expectedVersion)
+
+    // --- Thumb Hand-Drawn Charm (推杆手绘挂件) ---
+
+    suspend fun saveThumbDrawingStrokes(
+        skinId: String,
+        strokes: List<DrawingStroke>,
+        keepExistingBase: Boolean,
+    ): Long? = saveVectorCanvas(
+        skinId = skinId,
+        strokes = strokes,
+        keepExistingBase = keepExistingBase,
+        fileName = THUMB_DRAWING_FILE,
+        targetW = TARGET_THUMB_DRAWING_SIZE,
+        targetH = TARGET_THUMB_DRAWING_SIZE,
+        cacheKind = KIND_THUMB_DRAWING,
+    )
+
+    suspend fun clearThumbDrawing(skinId: String) = clearAsset(skinId, THUMB_DRAWING_FILE)
+
+    suspend fun loadThumbDrawingBitmap(skinId: String, expectedVersion: Long): Bitmap? =
+        loadAsset(skinId, THUMB_DRAWING_FILE, KIND_THUMB_DRAWING, expectedVersion)
+
+    // --- Shared Low-RAM Helpers ---
+
+    private suspend fun importScaledImage(
+        skinId: String,
+        uri: Uri,
+        fileName: String,
+        targetW: Int,
+        targetH: Int,
+        cacheKind: String,
+    ): Long? = withContext(Dispatchers.IO) {
         runCatching {
             val source = ImageDecoder.createSource(context.contentResolver, uri)
             val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val srcW = info.size.width.coerceAtLeast(1)
                 val srcH = info.size.height.coerceAtLeast(1)
+                // Keep enough resolution for crisp 1x–3x framing without allocating megapixels
                 val scale = max(
-                    TARGET_PHOTO_W.toFloat() / srcW.toFloat(),
-                    TARGET_PHOTO_H.toFloat() / srcH.toFloat(),
+                    targetW.toFloat() / srcW.toFloat(),
+                    targetH.toFloat() / srcH.toFloat(),
                 ).coerceAtMost(1.0f)
-                val targetW = (srcW * scale).roundToInt().coerceAtLeast(1)
-                val targetH = (srcH * scale).roundToInt().coerceAtLeast(1)
-                decoder.setTargetSize(targetW, targetH)
+                decoder.setTargetSize(
+                    (srcW * scale).roundToInt().coerceAtLeast(1),
+                    (srcH * scale).roundToInt().coerceAtLeast(1),
+                )
             }
 
-            val cropped = centerCropToAspect(decoded, TARGET_PHOTO_W, TARGET_PHOTO_H)
-            if (cropped !== decoded) {
-                decoded.recycle()
+            val finalBitmap = if (targetW == targetH) {
+                centerCropToAspect(decoded, targetW, targetH)
+            } else {
+                // Keep slightly wider aspect margin when photo framing pan/zoom is used
+                val maxW = (targetW * 1.45f).roundToInt()
+                val maxH = (targetH * 1.15f).roundToInt()
+                if (decoded.width > maxW || decoded.height > maxH) {
+                    val ratio = minOf(maxW.toFloat() / decoded.width, maxH.toFloat() / decoded.height)
+                    Bitmap.createScaledBitmap(
+                        decoded,
+                        (decoded.width * ratio).roundToInt().coerceAtLeast(1),
+                        (decoded.height * ratio).roundToInt().coerceAtLeast(1),
+                        true,
+                    )
+                } else {
+                    decoded
+                }
             }
+            if (finalBitmap !== decoded) decoded.recycle()
 
-            val outFile = photoFile()
+            val outFile = File(skinDir(skinId), fileName)
             FileOutputStream(outFile).use { fos ->
-                cropped.compress(Bitmap.CompressFormat.PNG, 92, fos)
+                finalBitmap.compress(Bitmap.CompressFormat.PNG, 92, fos)
                 fos.flush()
             }
             val version = System.currentTimeMillis()
-            synchronized(lock) {
-                cachedPhoto = cropped
-                cachedPhotoVersion = version
-            }
+            cache.put(cacheKey(skinId, cacheKind, version), finalBitmap)
             version
         }.onFailure { err ->
-            Log.w(TAG, "Failed to import custom slider photo: ${err.message}")
+            Log.w(TAG, "Failed to import $fileName: ${err.message}")
         }.getOrNull()
     }
 
-    suspend fun saveDrawingStrokes(
+    private suspend fun saveVectorCanvas(
+        skinId: String,
         strokes: List<DrawingStroke>,
         keepExistingBase: Boolean,
+        fileName: String,
+        targetW: Int,
+        targetH: Int,
+        cacheKind: String,
     ): Long? = withContext(Dispatchers.IO) {
         runCatching {
-            val bitmap = Bitmap.createBitmap(
-                TARGET_DRAWING_W,
-                TARGET_DRAWING_H,
-                Bitmap.Config.ARGB_8888,
-            )
+            val bitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(Color.TRANSPARENT)
             val canvas = Canvas(bitmap)
 
-            if (keepExistingBase && drawingFile().exists()) {
-                val prev = BitmapFactory.decodeFile(drawingFile().absolutePath)
+            val existingFile = resolveFile(skinId, fileName)
+            if (keepExistingBase && existingFile.exists()) {
+                val prev = BitmapFactory.decodeFile(existingFile.absolutePath)
                 if (prev != null) {
-                    val scaled = Bitmap.createScaledBitmap(prev, TARGET_DRAWING_W, TARGET_DRAWING_H, true)
+                    val scaled = Bitmap.createScaledBitmap(prev, targetW, targetH, true)
                     canvas.drawBitmap(scaled, 0f, 0f, null)
                     if (scaled !== prev) scaled.recycle()
                     prev.recycle()
@@ -116,7 +242,7 @@ class CustomSliderAssets(private val context: Context) {
 
             for (stroke in strokes) {
                 if (stroke.points.isEmpty()) continue
-                paint.strokeWidth = (stroke.widthRatio * TARGET_DRAWING_W).coerceIn(3f, 56f)
+                paint.strokeWidth = (stroke.widthRatio * targetW).coerceIn(3f, 56f)
                 if (stroke.isEraser) {
                     paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
                     paint.color = Color.TRANSPARENT
@@ -127,22 +253,18 @@ class CustomSliderAssets(private val context: Context) {
 
                 if (stroke.points.size == 1) {
                     val p = stroke.points.first()
-                    val cx = p.x * TARGET_DRAWING_W
-                    val cy = p.y * TARGET_DRAWING_H
-                    canvas.drawPoint(cx, cy, paint)
+                    canvas.drawPoint(p.x * targetW, p.y * targetH, paint)
                 } else {
                     val path = Path()
                     val first = stroke.points.first()
-                    var prevX = first.x * TARGET_DRAWING_W
-                    var prevY = first.y * TARGET_DRAWING_H
+                    var prevX = first.x * targetW
+                    var prevY = first.y * targetH
                     path.moveTo(prevX, prevY)
                     for (i in 1 until stroke.points.size) {
                         val curr = stroke.points[i]
-                        val currX = curr.x * TARGET_DRAWING_W
-                        val currY = curr.y * TARGET_DRAWING_H
-                        val midX = (prevX + currX) / 2f
-                        val midY = (prevY + currY) / 2f
-                        path.quadTo(prevX, prevY, midX, midY)
+                        val currX = curr.x * targetW
+                        val currY = curr.y * targetH
+                        path.quadTo(prevX, prevY, (prevX + currX) / 2f, (prevY + currY) / 2f)
                         prevX = currX
                         prevY = currY
                     }
@@ -151,71 +273,41 @@ class CustomSliderAssets(private val context: Context) {
                 }
             }
 
-            val outFile = drawingFile()
+            val outFile = File(skinDir(skinId), fileName)
             FileOutputStream(outFile).use { fos ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 95, fos)
                 fos.flush()
             }
             val version = System.currentTimeMillis()
-            synchronized(lock) {
-                cachedDrawing = bitmap
-                cachedDrawingVersion = version
-            }
+            cache.put(cacheKey(skinId, cacheKind, version), bitmap)
             version
         }.onFailure { err ->
-            Log.w(TAG, "Failed to save custom slider drawing: ${err.message}")
+            Log.w(TAG, "Failed to save $fileName: ${err.message}")
         }.getOrNull()
     }
 
-    suspend fun clearPhoto() = withContext(Dispatchers.IO) {
-        runCatching { photoFile().delete() }
-        synchronized(lock) {
-            cachedPhoto = null
-            cachedPhotoVersion = -1L
+    private suspend fun clearAsset(skinId: String, fileName: String) = withContext(Dispatchers.IO) {
+        runCatching { File(skinDir(skinId), fileName).delete() }
+        if (skinId == CustomSliderSkin.DEFAULT_SKIN_ID) {
+            runCatching { File(rootDir(), fileName).delete() }
         }
+        cache.evictAll()
     }
 
-    suspend fun clearDrawing() = withContext(Dispatchers.IO) {
-        runCatching { drawingFile().delete() }
-        synchronized(lock) {
-            cachedDrawing = null
-            cachedDrawingVersion = -1L
-        }
-    }
-
-    suspend fun loadPhotoBitmap(expectedVersion: Long): Bitmap? {
-        synchronized(lock) {
-            val existing = cachedPhoto
-            if (existing != null && !existing.isRecycled && cachedPhotoVersion == expectedVersion) {
-                return existing
-            }
-        }
+    private suspend fun loadAsset(
+        skinId: String,
+        fileName: String,
+        cacheKind: String,
+        expectedVersion: Long,
+    ): Bitmap? {
+        val key = cacheKey(skinId, cacheKind, expectedVersion)
+        cache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
         return withContext(Dispatchers.IO) {
-            val file = photoFile()
+            val file = resolveFile(skinId, fileName)
             if (!file.exists()) return@withContext null
             val decoded = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
-            synchronized(lock) {
-                cachedPhoto = decoded
-                cachedPhotoVersion = expectedVersion
-            }
-            decoded
-        }
-    }
-
-    suspend fun loadDrawingBitmap(expectedVersion: Long): Bitmap? {
-        synchronized(lock) {
-            val existing = cachedDrawing
-            if (existing != null && !existing.isRecycled && cachedDrawingVersion == expectedVersion) {
-                return existing
-            }
-        }
-        return withContext(Dispatchers.IO) {
-            val file = drawingFile()
-            if (!file.exists()) return@withContext null
-            val decoded = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
-            synchronized(lock) {
-                cachedDrawing = decoded
-                cachedDrawingVersion = expectedVersion
+            if (decoded != null) {
+                cache.put(key, decoded)
             }
             decoded
         }
@@ -251,9 +343,19 @@ class CustomSliderAssets(private val context: Context) {
         private const val DIR_NAME = "custom_slider"
         private const val PHOTO_FILE = "photo.png"
         private const val DRAWING_FILE = "drawing.png"
-        private const val TARGET_PHOTO_W = 216
-        private const val TARGET_PHOTO_H = 640
+        private const val THUMB_PHOTO_FILE = "thumb_photo.png"
+        private const val THUMB_DRAWING_FILE = "thumb_drawing.png"
+
+        private const val KIND_PHOTO = "photo"
+        private const val KIND_DRAWING = "drawing"
+        private const val KIND_THUMB_PHOTO = "thumb_photo"
+        private const val KIND_THUMB_DRAWING = "thumb_drawing"
+
+        private const val TARGET_PHOTO_W = 240
+        private const val TARGET_PHOTO_H = 660
         private const val TARGET_DRAWING_W = 240
         private const val TARGET_DRAWING_H = 720
+        private const val TARGET_THUMB_PHOTO_SIZE = 128
+        private const val TARGET_THUMB_DRAWING_SIZE = 144
     }
 }

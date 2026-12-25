@@ -11,6 +11,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixOff
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Category
@@ -41,6 +45,8 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -50,12 +56,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -91,10 +98,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.soundmixer.app.R
+import com.soundmixer.app.data.CustomFillSurface
 import com.soundmixer.app.data.CustomImageMode
 import com.soundmixer.app.data.CustomSliderConfig
 import com.soundmixer.app.data.CustomSliderIndicator
 import com.soundmixer.app.data.CustomSliderShape
+import com.soundmixer.app.data.CustomSliderSkin
+import com.soundmixer.app.data.CustomSliderTemplates
+import com.soundmixer.app.data.CustomThumbStyle
 import com.soundmixer.app.data.DrawingStroke
 import com.soundmixer.app.data.NormalizedPoint
 import com.soundmixer.app.data.OverlaySliderStyle
@@ -107,6 +118,7 @@ import kotlin.math.roundToInt
 
 private enum class StudioSection {
     SHAPE,
+    THUMB,
     COLOR,
     PHOTO,
     DRAW,
@@ -117,21 +129,22 @@ private enum class ColorTarget {
     FILL_BOTTOM,
     TRACK,
     BORDER,
+    THUMB,
 }
 
 private val QUICK_COLOR_SWATCHES = listOf(
-    0xFF38BDF8L, // Sky Cyan
-    0xFF3B82F6L, // Ocean Blue
-    0xFF8B5CF6L, // Violet
-    0xFFEC4899L, // Pink
-    0xFFF43F5EL, // Coral Red
-    0xFFF97316L, // Sunset Orange
-    0xFFFACC15L, // Warm Gold
-    0xFF10B981L, // Emerald
-    0xFF14B8A6L, // Teal
-    0xFFFFFFFFL, // Pure White
-    0xFF94A3B8L, // Cool Silver
-    0xFF181C24L, // Deep Obsidian
+    0xFF38BDF8L,
+    0xFF3B82F6L,
+    0xFF8B5CF6L,
+    0xFFEC4899L,
+    0xFFF43F5EL,
+    0xFFF97316L,
+    0xFFFACC15L,
+    0xFF10B981L,
+    0xFF14B8A6L,
+    0xFFFFFFFFL,
+    0xFF94A3B8L,
+    0xFF181C24L,
 )
 
 private val BRUSH_COLOR_SWATCHES = listOf(
@@ -148,40 +161,65 @@ private val BRUSH_COLOR_SWATCHES = listOf(
 )
 
 /**
- * Full-screen interactive DIY Custom Slider Studio:
- * - Shape, width, corner radius, indicator & border customization
- * - Dual-gradient fill, track & border colors with swatches + full HSV picker
- * - Zero-permission system Photo Picker import (Reveal-with-volume or Full-backdrop)
- * - Built-in finger drawing canvas with smooth Bézier strokes, eraser, undo & save!
+ * Full-screen interactive DIY Custom Slider Studio v2.2:
+ * - Multi-skin manager (switch / save new named skins / delete) + 4 one-tap starter templates
+ * - 5 Editor Tabs: Shape & FX, Thumb (11 styles + avatar + hand-drawn charm), HSV Colors,
+ *   Photo (with pinch-zoom & pan framing + vignette), and Finger Drawing Canvas!
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CustomSliderStudioDialog(
-    config: CustomSliderConfig,
+    skins: List<CustomSliderSkin>,
+    activeSkin: CustomSliderSkin,
     customPhoto: ImageBitmap?,
     customDrawing: ImageBitmap?,
+    customThumbPhoto: ImageBitmap?,
+    customThumbDrawing: ImageBitmap?,
     darkTheme: Boolean,
     isAccessibilityRunning: Boolean,
     enableHaptics: Boolean,
+    onSelectSkin: (skinId: String) -> Unit,
+    onCreateNewSkin: (name: String, copyFromActive: Boolean) -> Unit,
+    onDeleteSkin: (skinId: String) -> Unit,
     onUpdateConfig: (CustomSliderConfig) -> Unit,
     onImportPhotoUri: (Uri) -> Unit,
     onClearPhoto: () -> Unit,
     onSaveDrawing: (strokes: List<DrawingStroke>, keepExistingBase: Boolean) -> Unit,
     onClearDrawing: () -> Unit,
+    onImportThumbPhotoUri: (Uri) -> Unit,
+    onClearThumbPhoto: () -> Unit,
+    onSaveThumbDrawing: (strokes: List<DrawingStroke>, keepExistingBase: Boolean) -> Unit,
+    onClearThumbDrawing: () -> Unit,
     onResetCustomConfig: () -> Unit,
     onApplyAsActiveStyle: () -> Unit,
     onTestFloatingOverlay: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val config = activeSkin.config
     var activeSection by remember { mutableStateOf(StudioSection.SHAPE) }
     var demoFraction by remember { mutableFloatStateOf(0.68f) }
+    var showNewSkinDialog by remember { mutableStateOf(false) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
-        if (uri != null) {
-            onImportPhotoUri(uri)
-        }
+        if (uri != null) onImportPhotoUri(uri)
+    }
+
+    val thumbPhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) onImportThumbPhotoUri(uri)
+    }
+
+    if (showNewSkinDialog) {
+        NewSkinDialog(
+            onConfirm = { name, copyFromActive ->
+                showNewSkinDialog = false
+                onCreateNewSkin(name, copyFromActive)
+            },
+            onDismiss = { showNewSkinDialog = false },
+        )
     }
 
     Dialog(
@@ -231,12 +269,63 @@ fun CustomSliderStudioDialog(
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                // Keep live draggable preview compact on Draw tab so the finger canvas has full room
+                // Saved Skins Strip (switch / create / delete)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    skins.forEach { skin ->
+                        val isSelected = skin.id == activeSkin.id
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { onSelectSkin(skin.id) },
+                            shape = RoundedCornerShape(12.dp),
+                            label = { Text(skin.name) },
+                            trailingIcon = if (skins.size > 1 && skin.id != CustomSliderSkin.DEFAULT_SKIN_ID) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.action_delete),
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clickable { onDeleteSkin(skin.id) },
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = { showNewSkinDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = stringResource(R.string.action_new_custom_skin),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+
+                // Live Preview Stage (compact when drawing body so drawing canvas gets full space)
                 if (activeSection != StudioSection.DRAW) {
                     StudioPreviewHeader(
                         config = config,
                         customPhoto = customPhoto,
                         customDrawing = customDrawing,
+                        customThumbPhoto = customThumbPhoto,
+                        customThumbDrawing = customThumbDrawing,
                         darkTheme = darkTheme,
                         enableHaptics = enableHaptics,
                         demoFraction = demoFraction,
@@ -249,8 +338,11 @@ fun CustomSliderStudioDialog(
                     )
                 }
 
-                // 4-Section Editor Tab Bar
-                TabRow(selectedTabIndex = activeSection.ordinal) {
+                // 5 Scrollable Editor Tabs
+                ScrollableTabRow(
+                    selectedTabIndex = activeSection.ordinal,
+                    edgePadding = 12.dp,
+                ) {
                     StudioSection.entries.forEach { section ->
                         Tab(
                             selected = activeSection == section,
@@ -267,11 +359,29 @@ fun CustomSliderStudioDialog(
                     }
                 }
 
-                // Section content
                 when (activeSection) {
-                    StudioSection.SHAPE -> ShapeEditorSection(
+                    StudioSection.SHAPE -> ShapeAndFxEditorSection(
                         config = config,
                         onUpdateConfig = onUpdateConfig,
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
+                    )
+
+                    StudioSection.THUMB -> ThumbEditorSection(
+                        config = config,
+                        hasThumbPhoto = customThumbPhoto != null,
+                        savedThumbDrawing = customThumbDrawing,
+                        onUpdateConfig = onUpdateConfig,
+                        onPickThumbPhoto = {
+                            thumbPhotoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
+                        onClearThumbPhoto = onClearThumbPhoto,
+                        onSaveThumbDrawing = onSaveThumbDrawing,
+                        onClearThumbDrawing = onClearThumbDrawing,
                         modifier = Modifier
                             .weight(1f)
                             .verticalScroll(rememberScrollState())
@@ -289,7 +399,7 @@ fun CustomSliderStudioDialog(
 
                     StudioSection.PHOTO -> PhotoEditorSection(
                         config = config,
-                        hasPhoto = customPhoto != null,
+                        customPhoto = customPhoto,
                         onPickPhoto = {
                             photoPickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
@@ -321,10 +431,65 @@ fun CustomSliderStudioDialog(
 }
 
 @Composable
+private fun NewSkinDialog(
+    onConfirm: (name: String, copyFromActive: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var skinName by remember { mutableStateOf("") }
+    var copyActive by remember { mutableStateOf(true) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.custom_new_skin_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = skinName,
+                    onValueChange = { if (it.length <= 14) skinName = it },
+                    placeholder = { Text(stringResource(R.string.custom_new_skin_hint)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.custom_new_skin_copy_current),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Switch(
+                        checked = copyActive,
+                        onCheckedChange = { copyActive = it },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = skinName.trim().isNotEmpty(),
+                onClick = { onConfirm(skinName.trim(), copyActive) },
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
 private fun StudioPreviewHeader(
     config: CustomSliderConfig,
     customPhoto: ImageBitmap?,
     customDrawing: ImageBitmap?,
+    customThumbPhoto: ImageBitmap?,
+    customThumbDrawing: ImageBitmap?,
     darkTheme: Boolean,
     enableHaptics: Boolean,
     demoFraction: Float,
@@ -343,19 +508,19 @@ private fun StudioPreviewHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(backdrop)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.width(74.dp),
+                modifier = Modifier.width(76.dp),
             ) {
                 StyledVerticalFader(
                     style = OverlaySliderStyle.CUSTOM,
@@ -363,13 +528,15 @@ private fun StudioPreviewHeader(
                     accentColor = Color(config.fillTopArgb),
                     secondaryGradientColor = Color(config.fillBottomArgb),
                     isMuted = false,
-                    barHeight = 148.dp,
+                    barHeight = 140.dp,
                     darkTheme = darkTheme,
                     interactive = true,
                     enableHaptics = enableHaptics,
                     customConfig = config,
                     customPhoto = customPhoto,
                     customDrawing = customDrawing,
+                    customThumbPhoto = customThumbPhoto,
+                    customThumbDrawing = customThumbDrawing,
                     onFractionChange = onDemoFractionChange,
                     onDragEnd = onDemoFractionChange,
                 )
@@ -392,7 +559,7 @@ private fun StudioPreviewHeader(
                     color = if (darkTheme) Color(0xCCEEF2F8) else Color(0xCC2C3340),
                 )
                 if (isAccessibilityRunning) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     FilledTonalButton(
                         onClick = onApplyAndTest,
                         shape = RoundedCornerShape(12.dp),
@@ -414,19 +581,80 @@ private fun StudioPreviewHeader(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ShapeEditorSection(
+private fun ShapeAndFxEditorSection(
     config: CustomSliderConfig,
     onUpdateConfig: (CustomSliderConfig) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Helper preserving user's already-imported photos/drawings when applying a starter template
+    fun applyTemplatePreservingMedia(tpl: CustomSliderConfig) {
+        onUpdateConfig(
+            tpl.copy(
+                photoEnabled = config.photoEnabled,
+                photoMode = config.photoMode,
+                photoAlpha = config.photoAlpha,
+                photoScale = config.photoScale,
+                photoOffsetX = config.photoOffsetX,
+                photoOffsetY = config.photoOffsetY,
+                photoVignette = config.photoVignette,
+                photoVersion = config.photoVersion,
+                drawingEnabled = config.drawingEnabled,
+                drawingMode = config.drawingMode,
+                drawingAlpha = config.drawingAlpha,
+                drawingVersion = config.drawingVersion,
+                thumbPhotoVersion = config.thumbPhotoVersion,
+                thumbDrawingVersion = config.thumbDrawingVersion,
+            ),
+        )
+    }
+
     Column(
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier,
     ) {
-        Text(
-            text = stringResource(R.string.custom_label_shape),
-            style = MaterialTheme.typography.titleSmall,
-        )
+        // 4 One-Tap Inspiration Templates
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.custom_label_templates),
+                style = MaterialTheme.typography.titleSmall,
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            FilledTonalButton(
+                onClick = { applyTemplatePreservingMedia(CustomSliderTemplates.crystalPaw()) },
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            ) { Text(stringResource(R.string.custom_tpl_crystal_paw), style = MaterialTheme.typography.labelMedium) }
+            FilledTonalButton(
+                onClick = { applyTemplatePreservingMedia(CustomSliderTemplates.cyberLaser()) },
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            ) { Text(stringResource(R.string.custom_tpl_cyber_laser), style = MaterialTheme.typography.labelMedium) }
+            FilledTonalButton(
+                onClick = { applyTemplatePreservingMedia(CustomSliderTemplates.blackGoldFader()) },
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            ) { Text(stringResource(R.string.custom_tpl_black_gold), style = MaterialTheme.typography.labelMedium) }
+            FilledTonalButton(
+                onClick = { applyTemplatePreservingMedia(CustomSliderTemplates.ledCrystal()) },
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            ) { Text(stringResource(R.string.custom_tpl_led_crystal), style = MaterialTheme.typography.labelMedium) }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+        Text(text = stringResource(R.string.custom_label_shape), style = MaterialTheme.typography.titleSmall)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -440,6 +668,37 @@ private fun ShapeEditorSection(
                 )
             }
         }
+
+        // Fill Surface FX (Flat / Wave / Laser / LED Segments / Dots)
+        Text(text = stringResource(R.string.custom_label_fill_surface), style = MaterialTheme.typography.titleSmall)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CustomFillSurface.entries.forEach { surf ->
+                FilterChip(
+                    selected = config.fillSurface == surf,
+                    onClick = { onUpdateConfig(config.copy(fillSurface = surf)) },
+                    shape = RoundedCornerShape(12.dp),
+                    label = { Text(stringResource(fillSurfaceLabelRes(surf))) },
+                )
+            }
+        }
+
+        OptionSwitchRow(
+            title = stringResource(R.string.custom_label_glass_highlight),
+            subtitle = null,
+            checked = config.glassHighlight,
+            enabled = true,
+            onCheckedChange = { onUpdateConfig(config.copy(glassHighlight = it)) },
+        )
+        OptionSwitchRow(
+            title = stringResource(R.string.custom_label_neon_glow),
+            subtitle = null,
+            checked = config.neonGlow,
+            enabled = true,
+            onCheckedChange = { onUpdateConfig(config.copy(neonGlow = it)) },
+        )
 
         LabeledSliderRow(
             label = stringResource(R.string.custom_label_width, config.clampedWidthDp),
@@ -467,23 +726,278 @@ private fun ShapeEditorSection(
             onValueChange = { onUpdateConfig(config.copy(borderWidthDp = it)) },
         )
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-        Text(
-            text = stringResource(R.string.custom_label_indicator),
-            style = MaterialTheme.typography.titleSmall,
-        )
+        Text(text = stringResource(R.string.custom_label_indicator), style = MaterialTheme.typography.titleSmall)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            CustomSliderIndicator.entries.forEach { ind ->
+            listOf(
+                CustomSliderIndicator.GLOW_BAR,
+                CustomSliderIndicator.GAUGE_TICKS,
+                CustomSliderIndicator.NONE,
+            ).forEach { ind ->
                 FilterChip(
                     selected = config.indicator == ind,
                     onClick = { onUpdateConfig(config.copy(indicator = ind)) },
                     shape = RoundedCornerShape(12.dp),
                     label = { Text(stringResource(indicatorLabelRes(ind))) },
                 )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThumbEditorSection(
+    config: CustomSliderConfig,
+    hasThumbPhoto: Boolean,
+    savedThumbDrawing: ImageBitmap?,
+    onUpdateConfig: (CustomSliderConfig) -> Unit,
+    onPickThumbPhoto: () -> Unit,
+    onClearThumbPhoto: () -> Unit,
+    onSaveThumbDrawing: (strokes: List<DrawingStroke>, keepExistingBase: Boolean) -> Unit,
+    onClearThumbDrawing: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val activeThumb = config.effectiveThumbStyle
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier,
+    ) {
+        Text(
+            text = stringResource(R.string.custom_thumb_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CustomThumbStyle.entries.forEach { tStyle ->
+                FilterChip(
+                    selected = activeThumb == tStyle,
+                    onClick = {
+                        onUpdateConfig(
+                            config.copy(
+                                thumbStyle = tStyle,
+                                indicator = if (tStyle == CustomThumbStyle.NONE && config.indicator == CustomSliderIndicator.KNOB) {
+                                    CustomSliderIndicator.GLOW_BAR
+                                } else {
+                                    config.indicator
+                                },
+                            ),
+                        )
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    label = { Text(stringResource(thumbStyleLabelRes(tStyle))) },
+                )
+            }
+        }
+
+        if (activeThumb != CustomThumbStyle.NONE) {
+            LabeledSliderRow(
+                label = stringResource(R.string.custom_label_thumb_size, config.clampedThumbSizeDp),
+                value = config.clampedThumbSizeDp.toFloat(),
+                valueRange = 16f..38f,
+                onValueChange = { onUpdateConfig(config.copy(thumbSizeDp = it.roundToInt())) },
+            )
+
+            OptionSwitchRow(
+                title = stringResource(R.string.custom_label_thumb_glow),
+                subtitle = null,
+                checked = config.thumbGlow,
+                enabled = true,
+                onCheckedChange = { onUpdateConfig(config.copy(thumbGlow = it)) },
+            )
+        }
+
+        // Photo Avatar Picker for Thumb
+        if (activeThumb == CustomThumbStyle.PHOTO) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Button(
+                    onClick = onPickThumbPhoto,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        stringResource(
+                            if (hasThumbPhoto) R.string.action_replace_thumb_photo else R.string.action_import_thumb_photo,
+                        ),
+                    )
+                }
+                if (hasThumbPhoto) {
+                    OutlinedButton(onClick = onClearThumbPhoto, shape = RoundedCornerShape(12.dp)) {
+                        Text(stringResource(R.string.action_clear))
+                    }
+                }
+            }
+        }
+
+        // Inline Mini Square Finger-Drawing Canvas for Hand-Drawn Thumb Charm!
+        if (activeThumb == CustomThumbStyle.DRAWING) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            ThumbMiniDrawingPad(
+                savedThumbDrawing = savedThumbDrawing,
+                thumbDrawingVersion = config.thumbDrawingVersion,
+                onSaveThumbDrawing = onSaveThumbDrawing,
+                onClearThumbDrawing = onClearThumbDrawing,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThumbMiniDrawingPad(
+    savedThumbDrawing: ImageBitmap?,
+    thumbDrawingVersion: Long,
+    onSaveThumbDrawing: (strokes: List<DrawingStroke>, keepExistingBase: Boolean) -> Unit,
+    onClearThumbDrawing: () -> Unit,
+) {
+    val strokes = remember { mutableStateListOf<DrawingStroke>() }
+    var activeStroke by remember { mutableStateOf<DrawingStroke?>(null) }
+    var keepBase by remember(thumbDrawingVersion) { mutableStateOf(savedThumbDrawing != null) }
+    var brushColor by remember { mutableLongStateOf(0xFFFF7AA2L) }
+    var brushRatio by remember { mutableFloatStateOf(0.085f) }
+    var eraser by remember { mutableStateOf(false) }
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(136.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF1A1E28))
+                .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
+                .pointerInput(brushColor, brushRatio, eraser) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        fun norm(x: Float, y: Float) = NormalizedPoint((x / w).coerceIn(0f, 1f), (y / h).coerceIn(0f, 1f))
+                        val pts = mutableListOf(norm(down.position.x, down.position.y))
+                        activeStroke = DrawingStroke(pts.toList(), brushColor, brushRatio, eraser)
+                        val pid = down.id
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == pid } ?: ev.changes.firstOrNull()
+                            if (ch == null || !ch.pressed) break
+                            if (ch.positionChanged()) {
+                                ch.consume()
+                                pts.add(norm(ch.position.x, ch.position.y))
+                                activeStroke = DrawingStroke(pts.toList(), brushColor, brushRatio, eraser)
+                            }
+                        }
+                        activeStroke?.let { strokes.add(it) }
+                        activeStroke = null
+                    }
+                },
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+            ) {
+                if (keepBase && savedThumbDrawing != null) {
+                    Image(
+                        bitmap = savedThumbDrawing,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val all = if (activeStroke != null) strokes + activeStroke!! else strokes
+                    for (s in all) drawVectorStroke(s)
+                }
+            }
+        }
+
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(
+                    selected = !eraser,
+                    onClick = { eraser = false },
+                    shape = RoundedCornerShape(12.dp),
+                    label = { Text(stringResource(R.string.custom_tool_brush)) },
+                )
+                FilterChip(
+                    selected = eraser,
+                    onClick = { eraser = true },
+                    shape = RoundedCornerShape(12.dp),
+                    label = { Text(stringResource(R.string.custom_tool_eraser)) },
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                BRUSH_COLOR_SWATCHES.forEach { argb ->
+                    val chosen = !eraser && brushColor == argb
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .border(
+                                width = if (chosen) 2.dp else 1.dp,
+                                color = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                shape = CircleShape,
+                            )
+                            .padding(2.dp)
+                            .clip(CircleShape)
+                            .background(Color(argb))
+                            .clickable {
+                                eraser = false
+                                brushColor = argb
+                            },
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(
+                    onClick = { if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) },
+                    enabled = strokes.isNotEmpty(),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) { Text(stringResource(R.string.action_undo), style = MaterialTheme.typography.labelMedium) }
+                OutlinedButton(
+                    onClick = {
+                        strokes.clear()
+                        keepBase = false
+                        onClearThumbDrawing()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) { Text(stringResource(R.string.action_clear), style = MaterialTheme.typography.labelMedium) }
+            }
+            Button(
+                onClick = {
+                    onSaveThumbDrawing(strokes.toList(), keepBase)
+                    strokes.clear()
+                    keepBase = true
+                },
+                enabled = strokes.isNotEmpty(),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.action_save_thumb_drawing))
             }
         }
     }
@@ -503,6 +1017,7 @@ private fun ColorEditorSection(
         ColorTarget.FILL_BOTTOM -> config.fillBottomArgb
         ColorTarget.TRACK -> config.trackArgb
         ColorTarget.BORDER -> config.borderArgb
+        ColorTarget.THUMB -> config.thumbArgb
     }
 
     fun applyArgb(newArgb: Long) {
@@ -511,6 +1026,7 @@ private fun ColorEditorSection(
             ColorTarget.FILL_BOTTOM -> config.copy(fillBottomArgb = newArgb)
             ColorTarget.TRACK -> config.copy(trackArgb = newArgb)
             ColorTarget.BORDER -> config.copy(borderArgb = newArgb)
+            ColorTarget.THUMB -> config.copy(thumbArgb = newArgb)
         }
         onUpdateConfig(updated)
     }
@@ -539,7 +1055,6 @@ private fun ColorEditorSection(
             }
         }
 
-        // Quick Swatch Palette
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -553,11 +1068,7 @@ private fun ColorEditorSection(
                         .clip(CircleShape)
                         .border(
                             width = if (isSelected) 2.4.dp else 1.dp,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant
-                            },
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                             shape = CircleShape,
                         )
                         .padding(3.dp)
@@ -580,7 +1091,6 @@ private fun ColorEditorSection(
             }
         }
 
-        // Rainbow Hue bar preview
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -643,14 +1153,15 @@ private fun ColorEditorSection(
 @Composable
 private fun PhotoEditorSection(
     config: CustomSliderConfig,
-    hasPhoto: Boolean,
+    customPhoto: ImageBitmap?,
     onPickPhoto: () -> Unit,
     onUpdateConfig: (CustomSliderConfig) -> Unit,
     onClearPhoto: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val hasPhoto = customPhoto != null
     Column(
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier,
     ) {
         Text(
@@ -668,11 +1179,7 @@ private fun PhotoEditorSection(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Image,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
+                Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     stringResource(
@@ -681,22 +1188,15 @@ private fun PhotoEditorSection(
                 )
             }
             if (hasPhoto) {
-                OutlinedButton(
-                    onClick = onClearPhoto,
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
+                OutlinedButton(onClick = onClearPhoto, shape = RoundedCornerShape(12.dp)) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.action_clear))
                 }
             }
         }
 
-        if (hasPhoto) {
+        if (customPhoto != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -712,10 +1212,96 @@ private fun PhotoEditorSection(
                 )
             }
 
-            Text(
-                text = stringResource(R.string.custom_label_image_mode),
-                style = MaterialTheme.typography.titleSmall,
-            )
+            // Interactive Pinch-Zoom & Drag-Pan Photo Framing Box!
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                ) {
+                    val frameShape = customSliderShape(config.shape, (config.clampedCornerDp * 1.4f).dp)
+                    Box(
+                        modifier = Modifier
+                            .width(72.dp)
+                            .height(172.dp)
+                            .clip(frameShape)
+                            .background(Color(config.trackArgb))
+                            .border(1.5.dp, MaterialTheme.colorScheme.primary, frameShape)
+                            .pointerInput(config) {
+                                detectTransformGestures { _, pan, zoom, _ ->
+                                    val nextScale = (config.clampedPhotoScale * zoom).coerceIn(1f, 3f)
+                                    val dx = (pan.x / size.width.coerceAtLeast(1)) * 1.6f
+                                    val dy = (pan.y / size.height.coerceAtLeast(1)) * 1.6f
+                                    onUpdateConfig(
+                                        config.copy(
+                                            photoScale = nextScale,
+                                            photoOffsetX = (config.clampedPhotoOffsetX + dx).coerceIn(-1f, 1f),
+                                            photoOffsetY = (config.clampedPhotoOffsetY + dy).coerceIn(-1f, 1f),
+                                        ),
+                                    )
+                                }
+                            },
+                    ) {
+                        Image(
+                            bitmap = customPhoto,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val sc = config.clampedPhotoScale
+                                    scaleX = sc
+                                    scaleY = sc
+                                    val maxX = size.width * (sc - 1f) * 0.5f + size.width * 0.25f
+                                    val maxY = size.height * (sc - 1f) * 0.5f + size.height * 0.25f
+                                    translationX = config.clampedPhotoOffsetX * maxX
+                                    translationY = config.clampedPhotoOffsetY * maxY
+                                },
+                        )
+                    }
+
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.custom_photo_framing_title),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = stringResource(R.string.custom_photo_framing_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        LabeledSliderRow(
+                            label = stringResource(
+                                R.string.custom_label_photo_zoom,
+                                (config.clampedPhotoScale * 100f).roundToInt(),
+                            ),
+                            value = config.clampedPhotoScale,
+                            valueRange = 1f..3f,
+                            onValueChange = { onUpdateConfig(config.copy(photoScale = it)) },
+                        )
+                        TextButton(
+                            onClick = {
+                                onUpdateConfig(
+                                    config.copy(photoScale = 1f, photoOffsetX = 0f, photoOffsetY = 0f),
+                                )
+                            },
+                        ) {
+                            Text(stringResource(R.string.action_reset_photo_framing))
+                        }
+                    }
+                }
+            }
+
+            Text(text = stringResource(R.string.custom_label_image_mode), style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = config.photoMode == CustomImageMode.FILL_REVEAL,
@@ -737,14 +1323,20 @@ private fun PhotoEditorSection(
                 valueRange = 0.25f..1f,
                 onValueChange = { onUpdateConfig(config.copy(photoAlpha = it)) },
             )
+
+            LabeledSliderRow(
+                label = stringResource(
+                    R.string.custom_label_photo_vignette,
+                    (config.clampedPhotoVignette * 100f).roundToInt(),
+                ),
+                value = config.clampedPhotoVignette,
+                valueRange = 0f..0.65f,
+                onValueChange = { onUpdateConfig(config.copy(photoVignette = it)) },
+            )
         }
     }
 }
 
-/**
- * Interactive vertical finger-drawing studio clipped to the user's exact slider shape.
- * Supports smooth Bézier strokes, eraser, undo, clear, photo tracing underlay, and PNG bake.
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DrawingEditorSection(
@@ -773,7 +1365,6 @@ private fun DrawingEditorSection(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = modifier.fillMaxSize(),
     ) {
-        // Left: Large Finger-Drawing Canvas matching real slider aspect ratio (~1 : 2.8)
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.width(142.dp),
@@ -782,7 +1373,7 @@ private fun DrawingEditorSection(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .width(136.dp)
-                    .height(340.dp)
+                    .height(330.dp)
                     .clip(canvasShape)
                     .background(Color(config.trackArgb).copy(alpha = 0.92f))
                     .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), canvasShape)
@@ -820,14 +1411,11 @@ private fun DrawingEditorSection(
                                     )
                                 }
                             }
-                            activeStroke?.let { finished ->
-                                strokes.add(finished)
-                            }
+                            activeStroke?.let { finished -> strokes.add(finished) }
                             activeStroke = null
                         }
                     },
             ) {
-                // Dim photo guide underneath when photo is present so user can trace/doodle on top!
                 if (config.photoEnabled && customPhoto != null) {
                     Image(
                         bitmap = customPhoto,
@@ -839,7 +1427,6 @@ private fun DrawingEditorSection(
                     )
                 }
 
-                // Offscreen composited drawing layer (supports live eraser punching through saved base + strokes!)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -855,9 +1442,7 @@ private fun DrawingEditorSection(
                     }
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val allStrokes = if (activeStroke != null) strokes + activeStroke!! else strokes
-                        for (stroke in allStrokes) {
-                            drawVectorStroke(stroke)
-                        }
+                        for (stroke in allStrokes) drawVectorStroke(stroke)
                     }
                 }
             }
@@ -874,44 +1459,29 @@ private fun DrawingEditorSection(
             )
         }
 
-        // Right: Brush palette, tools, mode & Save action
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
         ) {
-            // Brush / Eraser + Undo / Clear
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(
                     selected = !eraserMode,
                     onClick = { eraserMode = false },
                     shape = RoundedCornerShape(12.dp),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Brush,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp),
-                        )
-                    },
+                    leadingIcon = { Icon(Icons.Rounded.Brush, null, Modifier.size(15.dp)) },
                     label = { Text(stringResource(R.string.custom_tool_brush)) },
                 )
                 FilterChip(
                     selected = eraserMode,
                     onClick = { eraserMode = true },
                     shape = RoundedCornerShape(12.dp),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoFixOff,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp),
-                        )
-                    },
+                    leadingIcon = { Icon(Icons.Rounded.AutoFixOff, null, Modifier.size(15.dp)) },
                     label = { Text(stringResource(R.string.custom_tool_eraser)) },
                 )
             }
 
-            // Brush Color Swatches
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp),
@@ -948,7 +1518,6 @@ private fun DrawingEditorSection(
                 }
             }
 
-            // Brush thickness slider
             LabeledSliderRow(
                 label = stringResource(R.string.custom_label_brush_size, (brushSizePxRatio * 100f).roundToInt()),
                 value = brushSizePxRatio,
@@ -956,7 +1525,6 @@ private fun DrawingEditorSection(
                 onValueChange = { brushSizePxRatio = it },
             )
 
-            // Undo & Clear
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) },
@@ -964,11 +1532,7 @@ private fun DrawingEditorSection(
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Undo,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    Icon(Icons.AutoMirrored.Rounded.Undo, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.action_undo))
                 }
@@ -981,17 +1545,12 @@ private fun DrawingEditorSection(
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.action_clear))
                 }
             }
 
-            // Save button
             Button(
                 onClick = {
                     onSaveDrawing(strokes.toList(), keepBaseDrawing)
@@ -1008,7 +1567,6 @@ private fun DrawingEditorSection(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-            // Display Mode & Enable Switch
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1079,11 +1637,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawVectorStroke(st
     drawPath(
         path = path,
         color = color,
-        style = Stroke(
-            width = strokeW,
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round,
-        ),
+        style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round),
         blendMode = blendMode,
     )
 }
@@ -1112,6 +1666,7 @@ private fun LabeledSliderRow(
 
 private fun studioSectionIcon(section: StudioSection) = when (section) {
     StudioSection.SHAPE -> Icons.Rounded.Category
+    StudioSection.THUMB -> Icons.Rounded.TouchApp
     StudioSection.COLOR -> Icons.Rounded.Palette
     StudioSection.PHOTO -> Icons.Rounded.Image
     StudioSection.DRAW -> Icons.Rounded.Brush
@@ -1119,6 +1674,7 @@ private fun studioSectionIcon(section: StudioSection) = when (section) {
 
 private fun studioSectionLabelRes(section: StudioSection): Int = when (section) {
     StudioSection.SHAPE -> R.string.custom_tab_shape
+    StudioSection.THUMB -> R.string.custom_tab_thumb
     StudioSection.COLOR -> R.string.custom_tab_color
     StudioSection.PHOTO -> R.string.custom_tab_photo
     StudioSection.DRAW -> R.string.custom_tab_draw
@@ -1129,6 +1685,28 @@ private fun shapeLabelRes(shape: CustomSliderShape): Int = when (shape) {
     CustomSliderShape.CHAMFER -> R.string.custom_shape_chamfer
     CustomSliderShape.WAVY -> R.string.custom_shape_wavy
     CustomSliderShape.PILL_NOTCH -> R.string.custom_shape_notch
+}
+
+private fun fillSurfaceLabelRes(surface: CustomFillSurface): Int = when (surface) {
+    CustomFillSurface.FLAT -> R.string.custom_surface_flat
+    CustomFillSurface.WAVE -> R.string.custom_surface_wave
+    CustomFillSurface.LASER -> R.string.custom_surface_laser
+    CustomFillSurface.SEGMENTS -> R.string.custom_surface_segments
+    CustomFillSurface.DOTS -> R.string.custom_surface_dots
+}
+
+private fun thumbStyleLabelRes(thumb: CustomThumbStyle): Int = when (thumb) {
+    CustomThumbStyle.NONE -> R.string.custom_thumb_none
+    CustomThumbStyle.KNOB -> R.string.custom_thumb_knob
+    CustomThumbStyle.METAL_CAP -> R.string.custom_thumb_metal_cap
+    CustomThumbStyle.PILL_HANDLE -> R.string.custom_thumb_pill_handle
+    CustomThumbStyle.DIAMOND -> R.string.custom_thumb_diamond
+    CustomThumbStyle.HEART -> R.string.custom_thumb_heart
+    CustomThumbStyle.STAR -> R.string.custom_thumb_star
+    CustomThumbStyle.MUSIC_NOTE -> R.string.custom_thumb_music_note
+    CustomThumbStyle.PAW -> R.string.custom_thumb_paw
+    CustomThumbStyle.PHOTO -> R.string.custom_thumb_photo
+    CustomThumbStyle.DRAWING -> R.string.custom_thumb_drawing
 }
 
 private fun indicatorLabelRes(indicator: CustomSliderIndicator): Int = when (indicator) {
@@ -1143,6 +1721,7 @@ private fun colorTargetLabelRes(target: ColorTarget): Int = when (target) {
     ColorTarget.FILL_BOTTOM -> R.string.custom_color_fill_bottom
     ColorTarget.TRACK -> R.string.custom_color_track
     ColorTarget.BORDER -> R.string.custom_color_border
+    ColorTarget.THUMB -> R.string.custom_color_thumb
 }
 
 private fun argbToHsv(argb: Long): FloatArray {

@@ -113,6 +113,8 @@ fun SettingsTab(
     uiState: MixerUiState,
     customPhoto: ImageBitmap?,
     customDrawing: ImageBitmap?,
+    customThumbPhoto: ImageBitmap?,
+    customThumbDrawing: ImageBitmap?,
     onToggleVolumeKeyOverlay: (Boolean) -> Unit,
     onToggleVolumeKeyForegroundApp: (Boolean) -> Unit,
     onSelectOverlayStyle: (OverlaySliderStyle) -> Unit,
@@ -318,14 +320,17 @@ fun SettingsTab(
                     // Interactive Live Demo Playground — drag directly to feel press-widen, stretch & haptics!
                     InteractiveSliderPlayground(
                         style = appearance.style,
+                        activeSkinName = uiState.activeCustomSkin.name,
                         darkTheme = previewDark,
                         accentPrimary = accentPrimary,
                         accentSecondary = accentSecondary,
                         useCustomAccent = useCustomAccent,
                         enableHaptics = appearance.enableHaptics,
-                        customConfig = uiState.customSliderConfig,
+                        customConfig = uiState.activeCustomSkin.config,
                         customPhoto = customPhoto,
                         customDrawing = customDrawing,
+                        customThumbPhoto = customThumbPhoto,
+                        customThumbDrawing = customThumbDrawing,
                         onOpenCustomStudio = onOpenCustomStudio,
                     )
 
@@ -381,9 +386,11 @@ fun SettingsTab(
                         accentPrimary = accentPrimary,
                         accentSecondary = accentSecondary,
                         useCustomAccent = useCustomAccent,
-                        customConfig = uiState.customSliderConfig,
+                        customConfig = uiState.activeCustomSkin.config,
                         customPhoto = customPhoto,
                         customDrawing = customDrawing,
+                        customThumbPhoto = customThumbPhoto,
+                        customThumbDrawing = customThumbDrawing,
                         onSelectStyle = { style ->
                             if (style == OverlaySliderStyle.CUSTOM && appearance.style == OverlaySliderStyle.CUSTOM) {
                                 onOpenCustomStudio()
@@ -728,6 +735,7 @@ fun SettingsTab(
 @Composable
 private fun InteractiveSliderPlayground(
     style: OverlaySliderStyle,
+    activeSkinName: String,
     darkTheme: Boolean,
     accentPrimary: Color,
     accentSecondary: Color,
@@ -736,6 +744,8 @@ private fun InteractiveSliderPlayground(
     customConfig: CustomSliderConfig,
     customPhoto: ImageBitmap?,
     customDrawing: ImageBitmap?,
+    customThumbPhoto: ImageBitmap?,
+    customThumbDrawing: ImageBitmap?,
     onOpenCustomStudio: () -> Unit,
 ) {
     var demoFraction by remember { mutableFloatStateOf(0.68f) }
@@ -795,6 +805,8 @@ private fun InteractiveSliderPlayground(
                     customConfig = customConfig,
                     customPhoto = customPhoto,
                     customDrawing = customDrawing,
+                    customThumbPhoto = customThumbPhoto,
+                    customThumbDrawing = customThumbDrawing,
                     embeddedBottomContent = if (style.embedsBottomIcon) {
                         { covered ->
                             val iconTint = when {
@@ -839,7 +851,11 @@ private fun InteractiveSliderPlayground(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(styleTitleRes(style)),
+                    text = if (style == OverlaySliderStyle.CUSTOM) {
+                        "${stringResource(overlayStyleTitleRes(style))} · $activeSkinName"
+                    } else {
+                        stringResource(overlayStyleTitleRes(style))
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = if (darkTheme) Color.White else Color(0xFF131720),
@@ -1090,6 +1106,8 @@ private fun AnimatedStyleGalleryGrid(
     customConfig: CustomSliderConfig,
     customPhoto: ImageBitmap?,
     customDrawing: ImageBitmap?,
+    customThumbPhoto: ImageBitmap?,
+    customThumbDrawing: ImageBitmap?,
     onSelectStyle: (OverlaySliderStyle) -> Unit,
 ) {
     val styleRows = remember { OverlaySliderStyle.entries.chunked(2) }
@@ -1125,6 +1143,8 @@ private fun AnimatedStyleGalleryGrid(
                         customConfig = customConfig,
                         customPhoto = customPhoto,
                         customDrawing = customDrawing,
+                        customThumbPhoto = customThumbPhoto,
+                        customThumbDrawing = customThumbDrawing,
                         onClick = { onSelectStyle(style) },
                         modifier = Modifier.weight(1f),
                     )
@@ -1149,6 +1169,8 @@ private fun SliderStylePreviewCard(
     customConfig: CustomSliderConfig,
     customPhoto: ImageBitmap?,
     customDrawing: ImageBitmap?,
+    customThumbPhoto: ImageBitmap?,
+    customThumbDrawing: ImageBitmap?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1211,6 +1233,8 @@ private fun SliderStylePreviewCard(
                     customConfig = customConfig,
                     customPhoto = customPhoto,
                     customDrawing = customDrawing,
+                    customThumbPhoto = customThumbPhoto,
+                    customThumbDrawing = customThumbDrawing,
                     embeddedBottomContent = if (style.embedsBottomIcon) {
                         { coveredByFill ->
                             val iconTint = when {
@@ -1254,7 +1278,7 @@ private fun SliderStylePreviewCard(
 
             Spacer(Modifier.height(8.dp))
             Text(
-                text = stringResource(styleTitleRes(style)),
+                text = stringResource(overlayStyleTitleRes(style)),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -1288,7 +1312,7 @@ private fun themeModeLabelRes(mode: OverlayThemeMode): Int = when (mode) {
     OverlayThemeMode.LIGHT -> R.string.theme_mode_light
 }
 
-private fun styleTitleRes(style: OverlaySliderStyle): Int = when (style) {
+internal fun overlayStyleTitleRes(style: OverlaySliderStyle): Int = when (style) {
     OverlaySliderStyle.CUSTOM -> R.string.style_custom
     OverlaySliderStyle.MIXER_CONSOLE -> R.string.style_mixer_console
     OverlaySliderStyle.SIGNATURE -> R.string.style_signature

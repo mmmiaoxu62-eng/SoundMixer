@@ -88,11 +88,15 @@ import com.soundmixer.app.R
 import com.soundmixer.app.audio.AudioPlaybackReflect
 import com.soundmixer.app.audio.SystemAudioStream
 import com.soundmixer.app.audio.SystemStreamVolume
+import com.soundmixer.app.data.AppSliderStyleRef
 import com.soundmixer.app.data.CustomSliderConfig
+import com.soundmixer.app.data.CustomSliderSkin
+import com.soundmixer.app.data.CustomThumbStyle
 import com.soundmixer.app.data.MixerRepository
 import com.soundmixer.app.data.OverlayAccentPreset
 import com.soundmixer.app.data.OverlayEdgeSide
 import com.soundmixer.app.data.OverlaySliderStyle
+import com.soundmixer.app.data.ResolvedAppSliderStyle
 import com.soundmixer.app.ui.ActiveAppMixerItem
 import com.soundmixer.app.ui.components.AppIconImage
 import kotlinx.coroutines.delay
@@ -127,20 +131,29 @@ fun FloatingMixerOverlayContent(
     val installedApps by repository.installedApps.collectAsState()
     val effectiveRules by repository.effectiveRules.collectAsState()
     val appearance by repository.overlayAppearance.collectAsState()
-    val customConfig by repository.customSliderConfig.collectAsState()
+    val customSkins by repository.customSkins.collectAsState()
+    val activeCustomSkinId by repository.activeCustomSkinId.collectAsState()
     val foregroundAppPriority by repository.volumeKeyForegroundApp.collectAsState()
     val overlayVisible by overlayVisibleFlow.collectAsState()
     val scope = rememberCoroutineScope()
+
+    val activeSkin = remember(customSkins, activeCustomSkinId) {
+        customSkins.firstOrNull { it.id == activeCustomSkinId }
+            ?: customSkins.firstOrNull()
+            ?: CustomSliderSkin(id = CustomSliderSkin.DEFAULT_SKIN_ID, name = "My Slider")
+    }
+    val customConfig = activeSkin.config
 
     val isCustomStyle = appearance.style == OverlaySliderStyle.CUSTOM
     val customPhoto by produceState<ImageBitmap?>(
         initialValue = null,
         isCustomStyle,
+        activeSkin.id,
         customConfig.photoEnabled,
         customConfig.photoVersion,
     ) {
         value = if (isCustomStyle && customConfig.photoEnabled) {
-            repository.loadCustomPhotoBitmap(customConfig.photoVersion)?.asImageBitmap()
+            repository.loadCustomPhotoBitmap(activeSkin.id, customConfig.photoVersion)?.asImageBitmap()
         } else {
             null
         }
@@ -148,11 +161,44 @@ fun FloatingMixerOverlayContent(
     val customDrawing by produceState<ImageBitmap?>(
         initialValue = null,
         isCustomStyle,
+        activeSkin.id,
         customConfig.drawingEnabled,
         customConfig.drawingVersion,
     ) {
         value = if (isCustomStyle && customConfig.drawingEnabled) {
-            repository.loadCustomDrawingBitmap(customConfig.drawingVersion)?.asImageBitmap()
+            repository.loadCustomDrawingBitmap(activeSkin.id, customConfig.drawingVersion)?.asImageBitmap()
+        } else {
+            null
+        }
+    }
+    val customThumbPhoto by produceState<ImageBitmap?>(
+        initialValue = null,
+        isCustomStyle,
+        activeSkin.id,
+        customConfig.thumbStyle,
+        customConfig.thumbPhotoVersion,
+    ) {
+        value = if (isCustomStyle &&
+            customConfig.effectiveThumbStyle == CustomThumbStyle.PHOTO &&
+            customConfig.thumbPhotoVersion > 0L
+        ) {
+            repository.loadCustomThumbPhotoBitmap(activeSkin.id, customConfig.thumbPhotoVersion)?.asImageBitmap()
+        } else {
+            null
+        }
+    }
+    val customThumbDrawing by produceState<ImageBitmap?>(
+        initialValue = null,
+        isCustomStyle,
+        activeSkin.id,
+        customConfig.thumbStyle,
+        customConfig.thumbDrawingVersion,
+    ) {
+        value = if (isCustomStyle &&
+            customConfig.effectiveThumbStyle == CustomThumbStyle.DRAWING &&
+            customConfig.thumbDrawingVersion > 0L
+        ) {
+            repository.loadCustomThumbDrawingBitmap(activeSkin.id, customConfig.thumbDrawingVersion)?.asImageBitmap()
         } else {
             null
         }
@@ -211,6 +257,7 @@ fun FloatingMixerOverlayContent(
                     ignoreAudioFocus = rule?.ignoreAudioFocus ?: false,
                     useDynamicsFallback = rule?.useDynamicsFallback ?: false,
                     isCustomized = rule != null && !rule.isDefault,
+                    sliderStyleRef = rule?.sliderStyleRef,
                 )
             }
             .sortedWith(
@@ -350,6 +397,8 @@ fun FloatingMixerOverlayContent(
                     customConfig = customConfig,
                     customPhoto = customPhoto,
                     customDrawing = customDrawing,
+                    customThumbPhoto = customThumbPhoto,
+                    customThumbDrawing = customThumbDrawing,
                     showInlineBubble = totalPillars > 1,
                     showBottomLabel = isExpanded,
                     floatingPillBg = floatingPillBg,
@@ -372,17 +421,21 @@ fun FloatingMixerOverlayContent(
                     StaggeredPillarEntrance(staggerIndex = idx + 1) {
                         AppVerticalPillar(
                             item = item,
-                            style = appearance.style,
-                            barHeight = barHeight,
+                            globalStyle = appearance.style,
+                            screenHeightDp = screenHeightDp,
                             darkTheme = darkTheme,
                             fallbackAccent = globalSecondary,
                             secondaryAccent = globalPrimary,
                             useCustomAccent = useCustomAccent,
                             useAppIconAccent = appearance.useAppIconAccent,
                             enableHaptics = appearance.enableHaptics,
-                            customConfig = customConfig,
-                            customPhoto = customPhoto,
-                            customDrawing = customDrawing,
+                            customSkins = customSkins,
+                            globalSkin = activeSkin,
+                            globalCustomPhoto = customPhoto,
+                            globalCustomDrawing = customDrawing,
+                            globalCustomThumbPhoto = customThumbPhoto,
+                            globalCustomThumbDrawing = customThumbDrawing,
+                            repository = repository,
                             showBottomLabel = isExpanded || totalPillars > 1,
                             floatingPillBg = floatingPillBg,
                             floatingPillBorder = floatingPillBorder,
@@ -433,6 +486,8 @@ fun FloatingMixerOverlayContent(
                             customConfig = customConfig,
                             customPhoto = customPhoto,
                             customDrawing = customDrawing,
+                            customThumbPhoto = customThumbPhoto,
+                            customThumbDrawing = customThumbDrawing,
                             showInlineBubble = true,
                             showBottomLabel = true,
                             floatingPillBg = floatingPillBg,
@@ -696,6 +751,8 @@ private fun SystemStreamVerticalPillar(
     customConfig: CustomSliderConfig,
     customPhoto: ImageBitmap?,
     customDrawing: ImageBitmap?,
+    customThumbPhoto: ImageBitmap?,
+    customThumbDrawing: ImageBitmap?,
     showInlineBubble: Boolean,
     showBottomLabel: Boolean,
     floatingPillBg: Color,
@@ -760,9 +817,19 @@ private fun SystemStreamVerticalPillar(
         onSetVolumeIndex(target)
     }
 
+    val pillarWidth = if (style == OverlaySliderStyle.CUSTOM) {
+        maxOf(
+            PILLAR_WIDTH_DP,
+            customConfig.clampedWidthDp + 10,
+            if (customConfig.effectiveThumbStyle != CustomThumbStyle.NONE) customConfig.clampedThumbSizeDp + 12 else PILLAR_WIDTH_DP,
+        )
+    } else {
+        PILLAR_WIDTH_DP
+    }
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(PILLAR_WIDTH_DP.dp),
+        modifier = Modifier.width(pillarWidth.dp),
     ) {
         if (showInlineBubble) {
             RollingPercentBubble(
@@ -789,6 +856,8 @@ private fun SystemStreamVerticalPillar(
             customConfig = customConfig,
             customPhoto = customPhoto,
             customDrawing = customDrawing,
+            customThumbPhoto = customThumbPhoto,
+            customThumbDrawing = customThumbDrawing,
             embeddedBottomContent = if (style.embedsBottomIcon) {
                 { coveredByFill ->
                     val iconTint = when {
@@ -900,17 +969,21 @@ private fun SystemStreamVerticalPillar(
 @Composable
 private fun AppVerticalPillar(
     item: ActiveAppMixerItem,
-    style: OverlaySliderStyle,
-    barHeight: Dp,
+    globalStyle: OverlaySliderStyle,
+    screenHeightDp: Int,
     darkTheme: Boolean,
     fallbackAccent: Color,
     secondaryAccent: Color,
     useCustomAccent: Boolean,
     useAppIconAccent: Boolean,
     enableHaptics: Boolean,
-    customConfig: CustomSliderConfig,
-    customPhoto: ImageBitmap?,
-    customDrawing: ImageBitmap?,
+    customSkins: List<CustomSliderSkin>,
+    globalSkin: CustomSliderSkin,
+    globalCustomPhoto: ImageBitmap?,
+    globalCustomDrawing: ImageBitmap?,
+    globalCustomThumbPhoto: ImageBitmap?,
+    globalCustomThumbDrawing: ImageBitmap?,
+    repository: MixerRepository,
     showBottomLabel: Boolean,
     floatingPillBg: Color,
     floatingPillBorder: BorderStroke,
@@ -922,6 +995,100 @@ private fun AppVerticalPillar(
     onCommitVolume: (Int) -> Unit,
     onToggleMute: () -> Unit,
 ) {
+    val resolvedStyle = remember(item.sliderStyleRef) { AppSliderStyleRef.parse(item.sliderStyleRef) }
+    val style = when (resolvedStyle) {
+        ResolvedAppSliderStyle.FollowGlobal -> globalStyle
+        is ResolvedAppSliderStyle.BuiltIn -> resolvedStyle.style
+        is ResolvedAppSliderStyle.CustomSkin -> OverlaySliderStyle.CUSTOM
+    }
+    val effectiveSkin = when (resolvedStyle) {
+        is ResolvedAppSliderStyle.CustomSkin -> {
+            customSkins.firstOrNull { it.id == resolvedStyle.skinId } ?: globalSkin
+        }
+        else -> globalSkin
+    }
+    val customConfig = effectiveSkin.config
+    val canReuseGlobalBitmaps = globalStyle == OverlaySliderStyle.CUSTOM && effectiveSkin.id == globalSkin.id
+    val needOwnCustomBitmaps = style == OverlaySliderStyle.CUSTOM && !canReuseGlobalBitmaps
+
+    val ownPhoto by produceState<ImageBitmap?>(
+        initialValue = null,
+        needOwnCustomBitmaps,
+        effectiveSkin.id,
+        customConfig.photoEnabled,
+        customConfig.photoVersion,
+    ) {
+        value = if (needOwnCustomBitmaps && customConfig.photoEnabled) {
+            repository.loadCustomPhotoBitmap(effectiveSkin.id, customConfig.photoVersion)?.asImageBitmap()
+        } else {
+            null
+        }
+    }
+    val ownDrawing by produceState<ImageBitmap?>(
+        initialValue = null,
+        needOwnCustomBitmaps,
+        effectiveSkin.id,
+        customConfig.drawingEnabled,
+        customConfig.drawingVersion,
+    ) {
+        value = if (needOwnCustomBitmaps && customConfig.drawingEnabled) {
+            repository.loadCustomDrawingBitmap(effectiveSkin.id, customConfig.drawingVersion)?.asImageBitmap()
+        } else {
+            null
+        }
+    }
+    val ownThumbPhoto by produceState<ImageBitmap?>(
+        initialValue = null,
+        needOwnCustomBitmaps,
+        effectiveSkin.id,
+        customConfig.thumbStyle,
+        customConfig.thumbPhotoVersion,
+    ) {
+        value = if (needOwnCustomBitmaps &&
+            customConfig.effectiveThumbStyle == CustomThumbStyle.PHOTO &&
+            customConfig.thumbPhotoVersion > 0L
+        ) {
+            repository.loadCustomThumbPhotoBitmap(effectiveSkin.id, customConfig.thumbPhotoVersion)?.asImageBitmap()
+        } else {
+            null
+        }
+    }
+    val ownThumbDrawing by produceState<ImageBitmap?>(
+        initialValue = null,
+        needOwnCustomBitmaps,
+        effectiveSkin.id,
+        customConfig.thumbStyle,
+        customConfig.thumbDrawingVersion,
+    ) {
+        value = if (needOwnCustomBitmaps &&
+            customConfig.effectiveThumbStyle == CustomThumbStyle.DRAWING &&
+            customConfig.thumbDrawingVersion > 0L
+        ) {
+            repository.loadCustomThumbDrawingBitmap(effectiveSkin.id, customConfig.thumbDrawingVersion)?.asImageBitmap()
+        } else {
+            null
+        }
+    }
+
+    val customPhoto = if (canReuseGlobalBitmaps) globalCustomPhoto else ownPhoto
+    val customDrawing = if (canReuseGlobalBitmaps) globalCustomDrawing else ownDrawing
+    val customThumbPhoto = if (canReuseGlobalBitmaps) globalCustomThumbPhoto else ownThumbPhoto
+    val customThumbDrawing = if (canReuseGlobalBitmaps) globalCustomThumbDrawing else ownThumbDrawing
+
+    val barHeight: Dp = when {
+        screenHeightDp < 440 -> 124.dp
+        style.embedsBottomIcon -> 178.dp
+        else -> 162.dp
+    }
+    val pillarWidth = if (style == OverlaySliderStyle.CUSTOM) {
+        maxOf(
+            PILLAR_WIDTH_DP,
+            customConfig.clampedWidthDp + 10,
+            if (customConfig.effectiveThumbStyle != CustomThumbStyle.NONE) customConfig.clampedThumbSizeDp + 12 else PILLAR_WIDTH_DP,
+        )
+    } else {
+        PILLAR_WIDTH_DP
+    }
     var isDragging by remember(item.packageName) { mutableStateOf(false) }
     var recentlyAdjusted by remember(item.packageName) { mutableStateOf(false) }
     var initialized by remember(item.packageName) { mutableStateOf(false) }
@@ -960,7 +1127,7 @@ private fun AppVerticalPillar(
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(PILLAR_WIDTH_DP.dp),
+        modifier = Modifier.width(pillarWidth.dp),
     ) {
         RollingPercentBubble(
             percent = displayPercent,
@@ -986,6 +1153,8 @@ private fun AppVerticalPillar(
             customConfig = customConfig,
             customPhoto = customPhoto,
             customDrawing = customDrawing,
+            customThumbPhoto = customThumbPhoto,
+            customThumbDrawing = customThumbDrawing,
             embeddedBottomContent = if (style.embedsBottomIcon) {
                 { _ ->
                     Box(contentAlignment = Alignment.Center) {

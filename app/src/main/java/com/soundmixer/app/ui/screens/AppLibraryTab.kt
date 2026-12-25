@@ -45,6 +45,8 @@ fun AppLibraryTab(
     onToggleMute: (String, Int) -> Unit,
     onSetIgnoreAudioFocus: (String, String, Boolean) -> Unit,
     onToggleDynamicsFallback: (String, Int) -> Unit,
+    onSetAppSliderStyleRef: (String, String?) -> Unit,
+    onOpenCustomStudio: () -> Unit,
     onResetSingleApp: (String, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -140,6 +142,7 @@ fun AppLibraryTab(
                         LibraryAppRow(
                             item = app,
                             shizukuReady = uiState.shizukuStatus.isReady,
+                            customSkins = uiState.customSkins,
                             loadIcon = loadIcon,
                             onPreviewVolume = { percent ->
                                 onPreviewAppVolume(app.packageName, app.uid, percent)
@@ -154,6 +157,10 @@ fun AppLibraryTab(
                             onToggleDynamicsFallback = {
                                 onToggleDynamicsFallback(app.packageName, app.uid)
                             },
+                            onSetSliderStyleRef = { ref ->
+                                onSetAppSliderStyleRef(app.packageName, ref)
+                            },
+                            onOpenCustomStudio = onOpenCustomStudio,
                             onResetApp = { onResetSingleApp(app.packageName, app.uid) },
                         )
                     }

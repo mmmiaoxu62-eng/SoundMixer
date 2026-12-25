@@ -1,7 +1,7 @@
 package com.soundmixer.app.ui
 
 import com.soundmixer.app.audio.SystemStreamVolume
-import com.soundmixer.app.data.CustomSliderConfig
+import com.soundmixer.app.data.CustomSliderSkin
 import com.soundmixer.app.data.OverlayAppearanceConfig
 import com.soundmixer.app.data.VolumeScene
 import com.soundmixer.app.shizuku.ShizukuStatus
@@ -28,6 +28,7 @@ data class ActiveAppMixerItem(
     val ignoreAudioFocus: Boolean,
     val useDynamicsFallback: Boolean,
     val isCustomized: Boolean,
+    val sliderStyleRef: String? = null,
 )
 
 data class LibraryAppItem(
@@ -41,6 +42,7 @@ data class LibraryAppItem(
     val useDynamicsFallback: Boolean,
     val isCustomized: Boolean,
     val isCurrentlyActive: Boolean,
+    val sliderStyleRef: String? = null,
 )
 
 data class UpdateUiState(
@@ -76,12 +78,20 @@ data class MixerUiState(
     val isVolumeKeyOverlayEnabled: Boolean = true,
     val isVolumeKeyForegroundApp: Boolean = false,
     val overlayAppearance: OverlayAppearanceConfig = OverlayAppearanceConfig(),
-    val customSliderConfig: CustomSliderConfig = CustomSliderConfig(),
+    val customSkins: List<CustomSliderSkin> = listOf(
+        CustomSliderSkin(id = CustomSliderSkin.DEFAULT_SKIN_ID, name = "My Slider"),
+    ),
+    val activeCustomSkinId: String = CustomSliderSkin.DEFAULT_SKIN_ID,
     val overlayLastError: String? = null,
     val customScenes: List<VolumeScene> = emptyList(),
     val autoCheckUpdates: Boolean = true,
     val updateUiState: UpdateUiState = UpdateUiState(),
-)
+) {
+    val activeCustomSkin: CustomSliderSkin
+        get() = customSkins.firstOrNull { it.id == activeCustomSkinId }
+            ?: customSkins.firstOrNull()
+            ?: CustomSliderSkin(id = CustomSliderSkin.DEFAULT_SKIN_ID, name = "My Slider")
+}
 
 sealed interface MixerUiEvent {
     data object ResetCompleted : MixerUiEvent

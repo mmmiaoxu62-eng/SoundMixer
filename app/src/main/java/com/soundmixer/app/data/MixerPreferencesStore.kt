@@ -84,8 +84,15 @@ class MixerPreferencesStore(private val context: Context) {
         VolumeSceneCodec.decodeList(prefs[KEY_CUSTOM_SCENES_JSON])
     }
 
-    val customSliderConfigFlow: Flow<CustomSliderConfig> = context.mixerDataStore.data.map { prefs ->
-        CustomSliderCodec.decode(prefs[KEY_CUSTOM_SLIDER_JSON])
+    val customSkinsFlow: Flow<List<CustomSliderSkin>> = context.mixerDataStore.data.map { prefs ->
+        CustomSliderCodec.decodeSkins(
+            raw = prefs[KEY_CUSTOM_SKINS_JSON],
+            legacySingleRaw = prefs[KEY_CUSTOM_SLIDER_JSON],
+        )
+    }
+
+    val activeCustomSkinIdFlow: Flow<String> = context.mixerDataStore.data.map { prefs ->
+        prefs[KEY_ACTIVE_CUSTOM_SKIN_ID] ?: CustomSliderSkin.DEFAULT_SKIN_ID
     }
 
     val autoCheckUpdatesFlow: Flow<Boolean> = context.mixerDataStore.data.map { prefs ->
@@ -179,9 +186,15 @@ class MixerPreferencesStore(private val context: Context) {
         }
     }
 
-    suspend fun setCustomSliderConfig(config: CustomSliderConfig) {
+    suspend fun setCustomSkins(skins: List<CustomSliderSkin>) {
         context.mixerDataStore.edit { prefs ->
-            prefs[KEY_CUSTOM_SLIDER_JSON] = CustomSliderCodec.encode(config)
+            prefs[KEY_CUSTOM_SKINS_JSON] = CustomSliderCodec.encodeSkins(skins)
+        }
+    }
+
+    suspend fun setActiveCustomSkinId(skinId: String) {
+        context.mixerDataStore.edit { prefs ->
+            prefs[KEY_ACTIVE_CUSTOM_SKIN_ID] = skinId
         }
     }
 
@@ -275,6 +288,7 @@ class MixerPreferencesStore(private val context: Context) {
                     isMuted = obj.optBoolean("isMuted", false),
                     ignoreAudioFocus = obj.optBoolean("ignoreAudioFocus", false),
                     useDynamicsFallback = obj.optBoolean("useDynamicsFallback", false),
+                    sliderStyleRef = obj.optString("sliderStyleRef").takeIf { it.isNotBlank() },
                 )
             }
             map
@@ -291,6 +305,9 @@ class MixerPreferencesStore(private val context: Context) {
                 put("isMuted", rule.isMuted)
                 put("ignoreAudioFocus", rule.ignoreAudioFocus)
                 put("useDynamicsFallback", rule.useDynamicsFallback)
+                if (!rule.sliderStyleRef.isNullOrBlank()) {
+                    put("sliderStyleRef", rule.sliderStyleRef)
+                }
             }
             root.put(pkg, obj)
         }
@@ -314,6 +331,8 @@ class MixerPreferencesStore(private val context: Context) {
         private val KEY_OVERLAY_AUTO_DISMISS_MS = longPreferencesKey("overlay_auto_dismiss_ms")
         private val KEY_CUSTOM_SCENES_JSON = stringPreferencesKey("custom_volume_scenes_json")
         private val KEY_CUSTOM_SLIDER_JSON = stringPreferencesKey("custom_slider_config_json")
+        private val KEY_CUSTOM_SKINS_JSON = stringPreferencesKey("custom_slider_skins_json")
+        private val KEY_ACTIVE_CUSTOM_SKIN_ID = stringPreferencesKey("active_custom_skin_id")
         private val KEY_AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         private val KEY_LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         private val KEY_IGNORED_UPDATE_VERSION = stringPreferencesKey("ignored_update_version")

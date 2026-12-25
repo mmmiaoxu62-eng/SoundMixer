@@ -38,8 +38,12 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.soundmixer.app.MainActivity
 import com.soundmixer.app.R
 import com.soundmixer.app.SoundMixerApp
+import com.soundmixer.app.data.AppSliderStyleRef
+import com.soundmixer.app.data.CustomSliderConfig
+import com.soundmixer.app.data.CustomThumbStyle
 import com.soundmixer.app.data.OverlayEdgeSide
 import com.soundmixer.app.data.OverlaySliderStyle
+import com.soundmixer.app.data.ResolvedAppSliderStyle
 import com.soundmixer.app.ui.theme.SoundMixerTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -489,10 +493,25 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
 
     private fun computeOverlayWidthPx(pillarCount: Int): Int {
         val clamped = pillarCount.coerceIn(1, MAX_VISIBLE_PILLARS)
-        val pillarWidth = if (app.mixerRepository.overlayAppearance.value.style == OverlaySliderStyle.CUSTOM) {
-            maxOf(PILLAR_WIDTH_DP, app.mixerRepository.customSliderConfig.value.clampedWidthDp + 10)
-        } else {
-            PILLAR_WIDTH_DP
+        val repo = app.mixerRepository
+        val skinsById = repo.customSkins.value.associateBy { it.id }
+        var pillarWidth = PILLAR_WIDTH_DP
+        fun considerConfig(cfg: CustomSliderConfig) {
+            pillarWidth = maxOf(pillarWidth, cfg.clampedWidthDp + 10)
+            if (cfg.effectiveThumbStyle != CustomThumbStyle.NONE) {
+                pillarWidth = maxOf(pillarWidth, cfg.clampedThumbSizeDp + 12)
+            }
+        }
+        if (repo.overlayAppearance.value.style == OverlaySliderStyle.CUSTOM) {
+            considerConfig(repo.activeCustomSkin().config)
+        }
+        if (clamped > 1) {
+            for (rule in repo.storedRules.value.values) {
+                val parsed = AppSliderStyleRef.parse(rule.sliderStyleRef)
+                if (parsed is ResolvedAppSliderStyle.CustomSkin) {
+                    considerConfig((skinsById[parsed.skinId] ?: repo.activeCustomSkin()).config)
+                }
+            }
         }
         // Outer horizontal padding (18dp) + pillars + spacing (10dp each)
         val rawWidthDp = 18f + clamped * pillarWidth + (clamped - 1) * 10f

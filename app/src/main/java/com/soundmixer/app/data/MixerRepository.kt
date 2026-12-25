@@ -107,68 +107,176 @@ class MixerRepository(
         initialValue = emptyList(),
     )
 
-    val customSliderConfig: StateFlow<CustomSliderConfig> = preferencesStore.customSliderConfigFlow.stateIn(
+    val customSkins: StateFlow<List<CustomSliderSkin>> = preferencesStore.customSkinsFlow.stateIn(
         scope = scope,
         started = SharingStarted.Eagerly,
-        initialValue = CustomSliderConfig(),
+        initialValue = listOf(CustomSliderSkin(id = CustomSliderSkin.DEFAULT_SKIN_ID, name = "My Slider")),
     )
 
+    val activeCustomSkinId: StateFlow<String> = preferencesStore.activeCustomSkinIdFlow.stateIn(
+        scope = scope,
+        started = SharingStarted.Eagerly,
+        initialValue = CustomSliderSkin.DEFAULT_SKIN_ID,
+    )
+
+    fun activeCustomSkin(): CustomSliderSkin {
+        val skins = customSkins.value
+        val activeId = activeCustomSkinId.value
+        return skins.firstOrNull { it.id == activeId }
+            ?: skins.firstOrNull()
+            ?: CustomSliderSkin(id = CustomSliderSkin.DEFAULT_SKIN_ID, name = "My Slider")
+    }
+
+    suspend fun selectCustomSkin(skinId: String) {
+        if (customSkins.value.any { it.id == skinId }) {
+            preferencesStore.setActiveCustomSkinId(skinId)
+        }
+    }
+
+    suspend fun createCustomSkin(name: String, copyFromActive: Boolean): CustomSliderSkin {
+        val current = activeCustomSkin()
+        val newId = "skin_${System.currentTimeMillis()}"
+        val trimmedName = name.trim().ifBlank { "DIY ${customSkins.value.size + 1}" }
+        val baseConfig = if (copyFromActive) current.config else CustomSliderConfig()
+        if (copyFromActive) {
+            customSliderAssets.duplicateSkinAssets(current.id, newId)
+        }
+        val created = CustomSliderSkin(id = newId, name = trimmedName, config = baseConfig)
+        preferencesStore.setCustomSkins(customSkins.value + created)
+        preferencesStore.setActiveCustomSkinId(newId)
+        return created
+    }
+
+    suspend fun deleteCustomSkin(skinId: String) {
+        val skins = customSkins.value
+        if (skins.size <= 1) return
+        val remaining = skins.filterNot { it.id == skinId }
+        if (remaining.isEmpty()) return
+        customSliderAssets.deleteSkinAssets(skinId)
+        preferencesStore.setCustomSkins(remaining)
+        if (activeCustomSkinId.value == skinId) {
+            preferencesStore.setActiveCustomSkinId(remaining.first().id)
+        }
+    }
+
     suspend fun setCustomSliderConfig(config: CustomSliderConfig) {
-        preferencesStore.setCustomSliderConfig(config)
+        val active = activeCustomSkin()
+        val updatedList = customSkins.value.map { skin ->
+            if (skin.id == active.id) skin.copy(config = config) else skin
+        }
+        preferencesStore.setCustomSkins(updatedList)
     }
 
     suspend fun importCustomSliderPhoto(uri: Uri): Boolean {
-        val version = customSliderAssets.importPhotoFromUri(uri) ?: return false
-        val updated = customSliderConfig.value.copy(
+        val active = activeCustomSkin()
+        val version = customSliderAssets.importPhotoFromUri(active.id, uri) ?: return false
+        val updated = active.config.copy(
             photoEnabled = true,
             photoVersion = version,
         )
-        preferencesStore.setCustomSliderConfig(updated)
+        setCustomSliderConfig(updated)
         return true
     }
 
     suspend fun clearCustomSliderPhoto() {
-        customSliderAssets.clearPhoto()
-        val updated = customSliderConfig.value.copy(
+        val active = activeCustomSkin()
+        customSliderAssets.clearPhoto(active.id)
+        val updated = active.config.copy(
             photoEnabled = false,
-            photoVersion = System.currentTimeMillis(),
+            photoVersion = 0L,
         )
-        preferencesStore.setCustomSliderConfig(updated)
+        setCustomSliderConfig(updated)
     }
 
     suspend fun saveCustomSliderDrawing(
         strokes: List<DrawingStroke>,
         keepExistingBase: Boolean,
     ): Boolean {
-        val version = customSliderAssets.saveDrawingStrokes(strokes, keepExistingBase) ?: return false
-        val updated = customSliderConfig.value.copy(
+        val active = activeCustomSkin()
+        val version = customSliderAssets.saveDrawingStrokes(active.id, strokes, keepExistingBase) ?: return false
+        val updated = active.config.copy(
             drawingEnabled = true,
             drawingVersion = version,
         )
-        preferencesStore.setCustomSliderConfig(updated)
+        setCustomSliderConfig(updated)
         return true
     }
 
     suspend fun clearCustomSliderDrawing() {
-        customSliderAssets.clearDrawing()
-        val updated = customSliderConfig.value.copy(
+        val active = activeCustomSkin()
+        customSliderAssets.clearDrawing(active.id)
+        val updated = active.config.copy(
             drawingEnabled = false,
-            drawingVersion = System.currentTimeMillis(),
+            drawingVersion = 0L,
         )
-        preferencesStore.setCustomSliderConfig(updated)
+        setCustomSliderConfig(updated)
+    }
+
+    suspend fun importCustomThumbPhoto(uri: Uri): Boolean {
+        val active = activeCustomSkin()
+        val version = customSliderAssets.importThumbPhotoFromUri(active.id, uri) ?: return false
+        val updated = active.config.copy(
+            thumbStyle = CustomThumbStyle.PHOTO,
+            thumbPhotoVersion = version,
+        )
+        setCustomSliderConfig(updated)
+        return true
+    }
+
+    suspend fun clearCustomThumbPhoto() {
+        val active = activeCustomSkin()
+        customSliderAssets.clearThumbPhoto(active.id)
+        val updated = active.config.copy(thumbPhotoVersion = 0L)
+        setCustomSliderConfig(updated)
+    }
+
+    suspend fun saveCustomThumbDrawing(
+        strokes: List<DrawingStroke>,
+        keepExistingBase: Boolean,
+    ): Boolean {
+        val active = activeCustomSkin()
+        val version = customSliderAssets.saveThumbDrawingStrokes(active.id, strokes, keepExistingBase) ?: return false
+        val updated = active.config.copy(
+            thumbStyle = CustomThumbStyle.DRAWING,
+            thumbDrawingVersion = version,
+        )
+        setCustomSliderConfig(updated)
+        return true
+    }
+
+    suspend fun clearCustomThumbDrawing() {
+        val active = activeCustomSkin()
+        customSliderAssets.clearThumbDrawing(active.id)
+        val updated = active.config.copy(thumbDrawingVersion = 0L)
+        setCustomSliderConfig(updated)
     }
 
     suspend fun resetCustomSliderConfig() {
-        customSliderAssets.clearPhoto()
-        customSliderAssets.clearDrawing()
-        preferencesStore.setCustomSliderConfig(CustomSliderConfig())
+        val active = activeCustomSkin()
+        customSliderAssets.clearPhoto(active.id)
+        customSliderAssets.clearDrawing(active.id)
+        customSliderAssets.clearThumbPhoto(active.id)
+        customSliderAssets.clearThumbDrawing(active.id)
+        setCustomSliderConfig(CustomSliderConfig())
     }
 
-    suspend fun loadCustomPhotoBitmap(version: Long): Bitmap? =
-        customSliderAssets.loadPhotoBitmap(version)
+    suspend fun loadCustomPhotoBitmap(skinId: String, version: Long): Bitmap? =
+        customSliderAssets.loadPhotoBitmap(skinId, version)
 
-    suspend fun loadCustomDrawingBitmap(version: Long): Bitmap? =
-        customSliderAssets.loadDrawingBitmap(version)
+    suspend fun loadCustomDrawingBitmap(skinId: String, version: Long): Bitmap? =
+        customSliderAssets.loadDrawingBitmap(skinId, version)
+
+    suspend fun loadCustomThumbPhotoBitmap(skinId: String, version: Long): Bitmap? =
+        customSliderAssets.loadThumbPhotoBitmap(skinId, version)
+
+    suspend fun loadCustomThumbDrawingBitmap(skinId: String, version: Long): Bitmap? =
+        customSliderAssets.loadThumbDrawingBitmap(skinId, version)
+
+    suspend fun setAppSliderStyleRef(packageName: String, styleRef: String?) {
+        preferencesStore.upsertRule(packageName) { current ->
+            current.copy(sliderStyleRef = styleRef?.takeIf { it.isNotBlank() })
+        }
+    }
 
     val autoCheckUpdates: StateFlow<Boolean> = preferencesStore.autoCheckUpdatesFlow.stateIn(
         scope = scope,
@@ -338,7 +446,9 @@ class MixerRepository(
                     shizukuBridge.setIgnoreAudioFocus(pkg, savedRule.ignoreAudioFocus, uid)
                 }
             }
-            val updated = preferencesStore.upsertRule(pkg) { savedRule }
+            val updated = preferencesStore.upsertRule(pkg) { current ->
+                savedRule.copy(sliderStyleRef = current.sliderStyleRef)
+            }
             if (uid != null) {
                 pushRuleToShizuku(uid, updated)
             }

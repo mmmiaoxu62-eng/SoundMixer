@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.soundmixer.app.R
+import com.soundmixer.app.data.CustomThumbStyle
 import com.soundmixer.app.data.OverlaySliderStyle
 import com.soundmixer.app.overlay.resolveOverlayDarkTheme
 import com.soundmixer.app.ui.MixerTab
@@ -128,17 +129,21 @@ fun MixerMainScreen(
         }
     }
 
+    val activeSkin = uiState.activeCustomSkin
+    val activeConfig = activeSkin.config
     val needCustomBitmaps = uiState.selectedTab == MixerTab.SETTINGS || uiState.showCustomStudio
     val customPhoto by produceState<ImageBitmap?>(
         initialValue = null,
         needCustomBitmaps,
-        uiState.customSliderConfig.photoVersion,
-        uiState.customSliderConfig.photoEnabled,
+        activeSkin.id,
+        activeConfig.photoVersion,
+        activeConfig.photoEnabled,
+        uiState.showCustomStudio,
     ) {
         value = if (needCustomBitmaps &&
-            (uiState.customSliderConfig.photoEnabled || uiState.showCustomStudio)
+            (activeConfig.photoEnabled || uiState.showCustomStudio)
         ) {
-            viewModel.loadCustomPhotoBitmap(uiState.customSliderConfig.photoVersion)?.asImageBitmap()
+            viewModel.loadCustomPhotoBitmap(activeSkin.id, activeConfig.photoVersion)?.asImageBitmap()
         } else {
             null
         }
@@ -146,13 +151,49 @@ fun MixerMainScreen(
     val customDrawing by produceState<ImageBitmap?>(
         initialValue = null,
         needCustomBitmaps,
-        uiState.customSliderConfig.drawingVersion,
-        uiState.customSliderConfig.drawingEnabled,
+        activeSkin.id,
+        activeConfig.drawingVersion,
+        activeConfig.drawingEnabled,
+        uiState.showCustomStudio,
     ) {
         value = if (needCustomBitmaps &&
-            (uiState.customSliderConfig.drawingEnabled || uiState.showCustomStudio)
+            (activeConfig.drawingEnabled || uiState.showCustomStudio)
         ) {
-            viewModel.loadCustomDrawingBitmap(uiState.customSliderConfig.drawingVersion)?.asImageBitmap()
+            viewModel.loadCustomDrawingBitmap(activeSkin.id, activeConfig.drawingVersion)?.asImageBitmap()
+        } else {
+            null
+        }
+    }
+    val customThumbPhoto by produceState<ImageBitmap?>(
+        initialValue = null,
+        needCustomBitmaps,
+        activeSkin.id,
+        activeConfig.thumbStyle,
+        activeConfig.thumbPhotoVersion,
+        uiState.showCustomStudio,
+    ) {
+        value = if (needCustomBitmaps &&
+            activeConfig.thumbPhotoVersion > 0L &&
+            (activeConfig.effectiveThumbStyle == CustomThumbStyle.PHOTO || uiState.showCustomStudio)
+        ) {
+            viewModel.loadCustomThumbPhotoBitmap(activeSkin.id, activeConfig.thumbPhotoVersion)?.asImageBitmap()
+        } else {
+            null
+        }
+    }
+    val customThumbDrawing by produceState<ImageBitmap?>(
+        initialValue = null,
+        needCustomBitmaps,
+        activeSkin.id,
+        activeConfig.thumbStyle,
+        activeConfig.thumbDrawingVersion,
+        uiState.showCustomStudio,
+    ) {
+        value = if (needCustomBitmaps &&
+            activeConfig.thumbDrawingVersion > 0L &&
+            (activeConfig.effectiveThumbStyle == CustomThumbStyle.DRAWING || uiState.showCustomStudio)
+        ) {
+            viewModel.loadCustomThumbDrawingBitmap(activeSkin.id, activeConfig.thumbDrawingVersion)?.asImageBitmap()
         } else {
             null
         }
@@ -160,17 +201,27 @@ fun MixerMainScreen(
 
     if (uiState.showCustomStudio) {
         CustomSliderStudioDialog(
-            config = uiState.customSliderConfig,
+            skins = uiState.customSkins,
+            activeSkin = activeSkin,
             customPhoto = customPhoto,
             customDrawing = customDrawing,
+            customThumbPhoto = customThumbPhoto,
+            customThumbDrawing = customThumbDrawing,
             darkTheme = resolveOverlayDarkTheme(uiState.overlayAppearance.themeMode),
             isAccessibilityRunning = uiState.isAccessibilityRunning,
             enableHaptics = uiState.overlayAppearance.enableHaptics,
+            onSelectSkin = viewModel::onSelectCustomSkin,
+            onCreateNewSkin = viewModel::onCreateCustomSkin,
+            onDeleteSkin = viewModel::onDeleteCustomSkin,
             onUpdateConfig = viewModel::onUpdateCustomSliderConfig,
             onImportPhotoUri = viewModel::onImportCustomPhoto,
             onClearPhoto = viewModel::onClearCustomPhoto,
             onSaveDrawing = viewModel::onSaveCustomDrawing,
             onClearDrawing = viewModel::onClearCustomDrawing,
+            onImportThumbPhotoUri = viewModel::onImportCustomThumbPhoto,
+            onClearThumbPhoto = viewModel::onClearCustomThumbPhoto,
+            onSaveThumbDrawing = viewModel::onSaveCustomThumbDrawing,
+            onClearThumbDrawing = viewModel::onClearCustomThumbDrawing,
             onResetCustomConfig = viewModel::onResetCustomSliderConfig,
             onApplyAsActiveStyle = { viewModel.onSelectOverlayStyle(OverlaySliderStyle.CUSTOM) },
             onTestFloatingOverlay = viewModel::onTestFloatingOverlay,
@@ -369,6 +420,8 @@ fun MixerMainScreen(
                     onToggleMute = viewModel::onToggleMute,
                     onSetIgnoreAudioFocus = viewModel::onSetIgnoreAudioFocus,
                     onToggleDynamicsFallback = viewModel::onToggleDynamicsFallback,
+                    onSetAppSliderStyleRef = viewModel::onSetAppSliderStyleRef,
+                    onOpenCustomStudio = viewModel::onOpenCustomStudio,
                     onResetSingleApp = viewModel::onResetSingleApp,
                     onApplyScene = viewModel::onApplyScene,
                     onSaveCurrentAsScene = viewModel::onSaveCurrentAsScene,
@@ -388,6 +441,8 @@ fun MixerMainScreen(
                     onToggleMute = viewModel::onToggleMute,
                     onSetIgnoreAudioFocus = viewModel::onSetIgnoreAudioFocus,
                     onToggleDynamicsFallback = viewModel::onToggleDynamicsFallback,
+                    onSetAppSliderStyleRef = viewModel::onSetAppSliderStyleRef,
+                    onOpenCustomStudio = viewModel::onOpenCustomStudio,
                     onResetSingleApp = viewModel::onResetSingleApp,
                     modifier = Modifier.weight(1f),
                 )
@@ -396,6 +451,8 @@ fun MixerMainScreen(
                     uiState = uiState,
                     customPhoto = customPhoto,
                     customDrawing = customDrawing,
+                    customThumbPhoto = customThumbPhoto,
+                    customThumbDrawing = customThumbDrawing,
                     onToggleVolumeKeyOverlay = viewModel::onToggleVolumeKeyOverlay,
                     onToggleVolumeKeyForegroundApp = viewModel::onToggleVolumeKeyForegroundApp,
                     onSelectOverlayStyle = viewModel::onSelectOverlayStyle,

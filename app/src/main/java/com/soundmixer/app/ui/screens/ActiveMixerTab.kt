@@ -56,6 +56,8 @@ fun ActiveMixerTab(
     onToggleMute: (String, Int) -> Unit,
     onSetIgnoreAudioFocus: (String, String, Boolean) -> Unit,
     onToggleDynamicsFallback: (String, Int) -> Unit,
+    onSetAppSliderStyleRef: (String, String?) -> Unit,
+    onOpenCustomStudio: () -> Unit,
     onResetSingleApp: (String, Int) -> Unit,
     onApplyScene: (VolumeScene) -> Unit,
     onSaveCurrentAsScene: (name: String, iconKey: SceneIconKey, includeMediaVolume: Boolean) -> Unit,
@@ -117,6 +119,7 @@ fun ActiveMixerTab(
                 ActiveAppMixerCard(
                     item = appItem,
                     controlsEnabled = uiState.shizukuStatus.isReady,
+                    customSkins = uiState.customSkins,
                     loadIcon = loadIcon,
                     onPreviewVolume = { percent ->
                         onPreviewAppVolume(appItem.packageName, appItem.uid, percent)
@@ -131,6 +134,10 @@ fun ActiveMixerTab(
                     onToggleDynamicsFallback = {
                         onToggleDynamicsFallback(appItem.packageName, appItem.uid)
                     },
+                    onSetSliderStyleRef = { ref ->
+                        onSetAppSliderStyleRef(appItem.packageName, ref)
+                    },
+                    onOpenCustomStudio = onOpenCustomStudio,
                     onResetApp = { onResetSingleApp(appItem.packageName, appItem.uid) },
                 )
             }

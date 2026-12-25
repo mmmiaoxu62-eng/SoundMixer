@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.soundmixer.app.R
 import com.soundmixer.app.audio.AudioPlaybackReflect
+import com.soundmixer.app.data.CustomSliderSkin
 import com.soundmixer.app.ui.ActiveAppMixerItem
 import kotlin.math.roundToInt
 
@@ -57,18 +58,33 @@ import kotlin.math.roundToInt
 fun ActiveAppMixerCard(
     item: ActiveAppMixerItem,
     controlsEnabled: Boolean,
+    customSkins: List<CustomSliderSkin>,
     loadIcon: suspend (String) -> Drawable?,
     onPreviewVolume: (Int) -> Unit,
     onCommitVolume: (Int) -> Unit,
     onToggleMute: () -> Unit,
     onToggleIgnoreAudioFocus: (Boolean) -> Unit,
     onToggleDynamicsFallback: () -> Unit,
+    onSetSliderStyleRef: (String?) -> Unit,
+    onOpenCustomStudio: () -> Unit,
     onResetApp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember(item.packageName) { mutableStateOf(false) }
+    var showStylePicker by remember(item.packageName) { mutableStateOf(false) }
     var isDragging by remember(item.packageName) { mutableStateOf(false) }
     var sliderPos by remember(item.packageName) { mutableFloatStateOf(item.volumePercent.toFloat()) }
+
+    if (showStylePicker) {
+        AppSliderStylePickerDialog(
+            appLabel = item.label,
+            currentStyleRef = item.sliderStyleRef,
+            customSkins = customSkins,
+            onSelectStyleRef = onSetSliderStyleRef,
+            onOpenCustomStudio = onOpenCustomStudio,
+            onDismiss = { showStylePicker = false },
+        )
+    }
 
     LaunchedEffect(item.volumePercent, item.isMuted) {
         if (!isDragging) {
@@ -147,6 +163,14 @@ fun ActiveAppMixerCard(
                                 text = stringResource(R.string.badge_focus_ignored),
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+
+                        if (!item.sliderStyleRef.isNullOrBlank()) {
+                            StatusChip(
+                                text = resolveStyleRefLabel(item.sliderStyleRef, customSkins),
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                             )
                         }
 
@@ -282,6 +306,14 @@ fun ActiveAppMixerCard(
                         }
                         Spacer(Modifier.height(10.dp))
                     }
+
+                    PerAppSliderStyleRow(
+                        styleRef = item.sliderStyleRef,
+                        customSkins = customSkins,
+                        onClick = { showStylePicker = true },
+                    )
+
+                    Spacer(Modifier.height(10.dp))
 
                     OptionSwitchRow(
                         title = stringResource(R.string.label_allow_simultaneous),
